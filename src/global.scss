@@ -1,0 +1,54 @@
+@import '@ionic/angular/css/core.css';
+@import '@ionic/angular/css/normalize.css';
+@import '@ionic/angular/css/structure.css';
+@import 'ol/ol.css';
+
+:root {
+  color-scheme: light;
+  --background: #f8fafc;
+  --surface: #fff;
+  --surface-soft: #f1f5f0;
+  --ink: #17221b;
+  --muted: #506257;
+  --border: #dce5de;
+  --green: #166534;
+  --green-dark: #14532d;
+  --accent: #d9efdf;
+  --shadow: 0 8px 26px rgb(22 46 28 / .16);
+  font-family: 'DM Sans', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #17241d;
+    --surface: #1d2b24;
+    --surface-soft: #26382c;
+    --ink: #f0f7f1;
+    --muted: #bbcfc0;
+    --border: #405649;
+    --green: #90e2a8;
+    --green-dark: #14532d;
+    --accent: #2a5037;
+    --shadow: 0 8px 26px rgb(0 0 0 / .32);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--background); color: var(--ink); }
+a { color: var(--green); }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 3px solid #42b974; outline-offset: 3px; }
+.ol-attribution {
+  max-width: min(calc(100% - 14px), 540px);
+  bottom: max(5px, env(safe-area-inset-bottom));
+  right: max(5px, env(safe-area-inset-right));
+  font: 10px/1.35 system-ui, sans-serif;
+  color: #17221b;
+}
+.ol-attribution a { color: #14532d; }
+.ol-scale-line { bottom: 30px; background: rgb(18 32 23 / .8); }
+
+@media (max-width: 620px) {
+  .ol-scale-line { bottom: max(52px, calc(48px + env(safe-area-inset-bottom))); }
+}

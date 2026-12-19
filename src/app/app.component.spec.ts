@@ -1,0 +1,96 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { AppModule } from './app.module';
+import { AppComponent } from './app.component';
+import { ApiService } from './core/http/api.service';
+import { DEFAULT_PREFERENCES, LandFeature } from './map/map.models';
+
+const parcel: LandFeature = {
+  type: 'Feature', id: 'lgl-bw-alkis:08113000006967000000:null',
+  // LGL-BW (2026), dl-de/by-2-0. The backend fixture contains the original GML.
+  geometry: { type: 'Polygon', coordinates: [[
+    [9.182025228, 48.858484177], [9.182141289, 48.858457996], [9.182162021, 48.858497995],
+    [9.182097588, 48.85851258], [9.18210816, 48.858532984], [9.182118732, 48.858553477],
+    [9.182129167, 48.858573792], [9.182193737, 48.858559296], [9.18220019, 48.85857197],
+    [9.182135894, 48.858586555], [9.182146465, 48.858606959], [9.182157037, 48.858627363],
+    [9.182167473, 48.858647857], [9.182178045, 48.858668261], [9.182242614, 48.858653675],
+    [9.182249205, 48.858666529], [9.182133279, 48.85869271], [9.182025228, 48.858484177]
+  ]] },
+  properties: { featureType: 'CADASTRAL_PARCEL', source: 'lgl-bw-alkis', sourceFeatureId: '08113000006967000000',
+    referenceYear: null, parcelNumber: '6967', numerator: '6967', denominator: '0',
+    cadastralDistrict: 'Kornwestheim', municipality: 'Kornwestheim', areaSquareMeters: 137, areaEstimated: false,
+    cropCode: null, cropGroup: null, landUse: null, sourceRetrievedAt: '2026-12-18T00:00:00Z' }
+};
+
+describe('FlurAtlas map interface', () => {
+  let fixture: ComponentFixture<AppComponent>;
+  let api: jasmine.SpyObj<ApiService>;
+
+  beforeEach(async () => {
+    localStorage.removeItem('fluratlas.map');
+    sessionStorage.clear();
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['get', 'getObservable', 'put']);
+    api.get.and.callFake(<T>(path: string) => path === 'agricultural-fields/years'
+      ? Promise.resolve([2025, 2024] as T) : Promise.reject());
+    api.getObservable.and.returnValue(of({ type: 'FeatureCollection', features: [parcel], truncated: false }));
+    await TestBed.configureTestingModule({
+      imports: [AppModule],
+      providers: [{ provide: ApiService, useValue: api }]
+    }).compileComponents();
+    fixture = TestBed.createComponent(AppComponent);
+    fixture.componentInstance.preferences = { ...DEFAULT_PREFERENCES, longitude: 9.182137216, latitude: 48.858575353, zoom: 19, base: 'STREET' };
+    const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=';
+    fixture.componentInstance.config = { satellite: pixel, street: pixel, dop: pixel, satelliteAttribution: '' };
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    localStorage.removeItem('fluratlas.map');
+  });
+
+  it('switches map layers and restores a guest preference in a new app instance', () => {
+    const component = fixture.componentInstance;
+    const container = fixture.nativeElement as HTMLElement;
+    container.querySelector<HTMLButtonElement>('[aria-label="Kartenebenen"]')!.click();
+    fixture.detectChanges();
+    const satellite = Array.from(container.querySelectorAll<HTMLButtonElement>('.base-options button'))
+      .find(button => button.textContent?.trim() === 'Satellit')!;
+    satellite.click();
+    fixture.detectChanges();
+    expect(satellite.getAttribute('aria-pressed')).toBe('true');
+    const restored = TestBed.createComponent(AppComponent);
+    expect(restored.componentInstance.preferences.base).toBe('SATELLITE');
+    restored.destroy();
+    expect(component.preferences.base).toBe('SATELLITE');
+  });
+
+  it('selects a rendered OpenLayers parcel from the map surface', async () => {
+    const container = fixture.nativeElement as HTMLElement;
+    const viewport = container.querySelector<HTMLElement>('.ol-viewport')!;
+    await new Promise(resolve => setTimeout(resolve, 450));
+    const rect = viewport.getBoundingClientRect();
+    expect(rect.width).toBeGreaterThan(0);
+    expect(rect.height).toBeGreaterThan(0);
+    const position = { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+      pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, bubbles: true };
+    viewport.dispatchEvent(new PointerEvent('pointerdown', { ...position, buttons: 1 }));
+    viewport.dispatchEvent(new PointerEvent('pointerup', position));
+    await new Promise(resolve => setTimeout(resolve, 350));
+    expect(fixture.componentInstance.selected?.id).toBe(parcel.id);
+  });
+
+  it('renders selected parcel details and opens authentication without clearing the selection', async () => {
+    const component = fixture.componentInstance;
+    component.pick([parcel]);
+    fixture.detectChanges();
+    const container = fixture.nativeElement as HTMLElement;
+    expect(container.querySelector('.detail h2')?.textContent?.trim()).toBe('6967');
+    expect(container.querySelector('.detail')?.textContent).toContain('137 m²');
+    container.querySelector<HTMLButtonElement>('[data-status="OWNED"]')?.closest('button')?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(container.querySelector<HTMLDialogElement>('.account-dialog')?.open).toBeTrue();
+    expect(component.selected?.id).toBe(parcel.id);
+  });
+});

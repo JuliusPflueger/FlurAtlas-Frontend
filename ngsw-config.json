@@ -1,0 +1,7 @@
+{
+  "index": "/index.html",
+  "navigationUrls": ["/**", "!/**/*.*", "!/api/**"],
+  "assetGroups": [
+    {"name": "shell", "installMode": "prefetch", "resources": {"files": ["/index.html", "/manifest.webmanifest", "/*.css", "/*.js", "/assets/**"]}}
+  ]
+}
