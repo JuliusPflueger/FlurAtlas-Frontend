@@ -125,7 +125,8 @@ export class AppComponent implements OnInit, OnDestroy {
       this.note = this.currentMarking?.note ?? '';
       if (remote && !this.localMapChanges && !this.selected && movement === this.movement) {
         this.preferences = remote;
-        this.map?.locate(remote.longitude, remote.latitude, remote.zoom);
+        const start = this.savedStart(remote);
+        this.map?.locate(start.longitude, start.latitude, start.zoom);
       }
     } catch {
       if (session === this.session) this.feedback = 'markingsError';
@@ -207,13 +208,29 @@ export class AppComponent implements OnInit, OnDestroy {
     }
   }
 
+  saveStartHere(): void {
+    this.updatePreferences({ startLongitude: this.preferences.longitude,
+      startLatitude: this.preferences.latitude, startZoom: this.preferences.zoom });
+    this.feedback = 'startSaved';
+  }
+
+  private savedStart(preferences: Preferences): Pick<Preferences, 'longitude' | 'latitude' | 'zoom'> {
+    if (typeof preferences.startLongitude === 'number' && Math.abs(preferences.startLongitude) <= 180
+        && typeof preferences.startLatitude === 'number' && Math.abs(preferences.startLatitude) <= 85.05
+        && typeof preferences.startZoom === 'number' && preferences.startZoom >= 2 && preferences.startZoom <= 21) {
+      return { longitude: preferences.startLongitude, latitude: preferences.startLatitude, zoom: preferences.startZoom };
+    }
+    return { longitude: preferences.longitude, latitude: preferences.latitude, zoom: preferences.zoom };
+  }
+
   private readPreferences(): Preferences {
     try {
       const value = JSON.parse(localStorage.getItem('fluratlas.map') ?? 'null') as Partial<Preferences> | null;
       if (value && typeof value.longitude === 'number' && Math.abs(value.longitude) <= 180
           && typeof value.latitude === 'number' && Math.abs(value.latitude) <= 85.05
           && typeof value.zoom === 'number' && value.zoom >= 2 && value.zoom <= 21) {
-        return { ...DEFAULT_PREFERENCES, ...value };
+        const preferences = { ...DEFAULT_PREFERENCES, ...value };
+        return { ...preferences, ...this.savedStart(preferences) };
       }
     } catch {}
     return { ...DEFAULT_PREFERENCES };

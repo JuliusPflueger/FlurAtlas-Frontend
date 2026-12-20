@@ -89,6 +89,7 @@
         <button type="button" class="icon-button" [class.active]="layers" [attr.aria-expanded]="layers"
           [attr.aria-label]="'layers' | translate" [title]="'layers' | translate" (click)="layers = !layers"><ion-icon name="layers-outline"></ion-icon></button>
         <button type="button" class="icon-button" [attr.aria-label]="'gps' | translate" [title]="'gps' | translate" (click)="map?.gpsToggle()"><ion-icon name="locate-outline"></ion-icon></button>
+        <button type="button" class="icon-button" [attr.aria-label]="'saveStart' | translate" [title]="'saveStart' | translate" (click)="saveStartHere()"><ion-icon name="home-outline"></ion-icon></button>
         <div class="zoom-tools">
           <button type="button" class="icon-button" [attr.aria-label]="'zoomIn' | translate" (click)="map?.zoomBy(1)"><ion-icon name="add"></ion-icon></button>
           <button type="button" class="icon-button" [attr.aria-label]="'zoomOut' | translate" (click)="map?.zoomBy(-1)"><ion-icon name="remove"></ion-icon></button>

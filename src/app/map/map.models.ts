@@ -57,6 +57,9 @@ export interface Preferences {
   markings: boolean;
   opacity: number;
   year: number | null;
+  startLongitude: number | null;
+  startLatitude: number | null;
+  startZoom: number | null;
 }
 
 export interface MapConfig {
@@ -81,7 +84,8 @@ export const DEFAULT_MAP_CONFIG: MapConfig = {
 
 export const DEFAULT_PREFERENCES: Preferences = {
   longitude: 9.185, latitude: 48.865, zoom: 16,
-  base: 'AERIAL', parcels: true, labels: true, fields: false, markings: true, opacity: 1, year: null
+  base: 'AERIAL', parcels: true, labels: true, fields: false, markings: true, opacity: 1, year: null,
+  startLongitude: null, startLatitude: null, startZoom: null
 };
 
 export const STATUSES: readonly MarkingStatus[] = ['OWNED', 'LEASED', 'INTERESTED'];
