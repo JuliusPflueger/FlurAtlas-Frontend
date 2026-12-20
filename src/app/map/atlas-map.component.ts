@@ -28,7 +28,7 @@ const MLR = 'Datengrundlage: <a href="https://mlr.baden-wuerttemberg.de">MLR</a>
   + ') · <a href="https://www.govdata.de/dl-de/by-2-0">dl-de/by-2.0</a>';
 const BW_EXTENT = boundingExtent([fromLonLat([7.33, 47.46]), fromLonLat([10.67, 49.82])]);
 const EMPTY: LandCollection = { type: 'FeatureCollection', features: [], truncated: false };
-const AREA_MIN_ZOOM = 16;
+const AREA_MIN_ZOOM = 17;
 const LABEL_MIN_ZOOM = 17;
 
 @Component({
@@ -45,6 +45,7 @@ export class AtlasMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Output() viewportChange = new EventEmitter<Pick<Preferences, 'longitude' | 'latitude' | 'zoom'>>();
   @Output() picked = new EventEmitter<LandFeature[]>();
   @Output() notice = new EventEmitter<string>();
+  @Output() tilesLoading = new EventEmitter<boolean>();
 
   private readonly zone = inject(NgZone);
   private readonly api = inject(ApiService);
@@ -58,6 +59,7 @@ export class AtlasMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly input = new Subject<boolean>();
   private readonly styles = new Map<string, Style>();
   private readonly events: EventsKey[] = [];
+  private readonly tileEvents: EventsKey[] = [];
   private readonly subscription = new Subscription();
   private view?: View;
   private instance?: OlMap;
@@ -65,6 +67,9 @@ export class AtlasMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   private watch?: number;
   private latestConfig?: MapConfig;
   private drawable = new Map<string, LandFeature>();
+  private pendingTiles = 0;
+  private loadingVisible = false;
+  private loadingTimer?: ReturnType<typeof setTimeout>;
 
   private readonly satellite = new TileLayer<XYZ>();
   private readonly street = new TileLayer<XYZ>();
@@ -144,7 +149,7 @@ export class AtlasMapComponent implements AfterViewInit, OnChanges, OnDestroy {
     const previous = changes['preferences']?.previousValue as Preferences | undefined;
     const p = this.preferences;
     this.zone.runOutsideAngular(() => {
-      this.syncLayers();
+      this.syncLayers(changes);
       if (previous && (previous.parcels !== p.parcels || previous.labels !== p.labels
           || previous.fields !== p.fields || previous.year !== p.year)) {
         this.fields.clear();
@@ -153,7 +158,7 @@ export class AtlasMapComponent implements AfterViewInit, OnChanges, OnDestroy {
     });
   }
 
-  private syncLayers(): void {
+  private syncLayers(changes?: SimpleChanges): void {
     if (this.config && this.latestConfig !== this.config) {
       this.latestConfig = this.config;
       const satelliteAttribution = this.config.satellite.startsWith('https://tiles.maps.eox.at/')
@@ -164,6 +169,9 @@ export class AtlasMapComponent implements AfterViewInit, OnChanges, OnDestroy {
         attributions: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }));
       this.aerial.setSource(new TileWMS({ url: this.config.dop, wrapX: false,
         params: { LAYERS: 'IMAGES_DOP_20_RGB', FORMAT: 'image/png', TILED: true }, attributions: LGL }));
+      this.trackTileLoads(this.satellite.getSource()!);
+      this.trackTileLoads(this.street.getSource()!);
+      this.trackTileLoads(this.aerial.getSource()!);
     }
     const p = this.preferences;
     this.satellite.setVisible(p.base !== 'STREET');
@@ -174,22 +182,28 @@ export class AtlasMapComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.fieldLayer.setVisible(p.fields && p.year !== null);
     this.personalLayer.setVisible(p.markings);
     this.labelLayer.setVisible(p.labels);
-    this.personal.clear();
-    this.personal.setAttributions([
-      ...(this.markings.some(m => m.feature.properties.source === 'lgl-bw-alkis') ? [LGL] : []),
-      ...(this.markings.some(m => m.feature.properties.source === 'mlr-bw-fiona') ? [MLR] : [])
-    ]);
-    this.selected.setAttributions(this.selection?.properties.featureType === 'AGRICULTURAL_FIELD' ? MLR : this.selection ? LGL : undefined);
-    for (const marking of this.markings) {
-      const feature = this.read(marking.feature);
-      feature.set('markingStatus', marking.status);
-      this.personal.addFeature(feature);
-      this.drawable.set(marking.feature.id, marking.feature);
+    if (!changes || changes['markings']) {
+      this.personal.clear();
+      this.personal.setAttributions([
+        ...(this.markings.some(m => m.feature.properties.source === 'lgl-bw-alkis') ? [LGL] : []),
+        ...(this.markings.some(m => m.feature.properties.source === 'mlr-bw-fiona') ? [MLR] : [])
+      ]);
+      const features = this.markings.map(marking => {
+        const feature = this.read(marking.feature);
+        feature.set('markingStatus', marking.status);
+        this.drawable.set(marking.feature.id, marking.feature);
+        return feature;
+      });
+      this.personal.addFeatures(features);
     }
-    this.replace(this.selected, this.selection ? [this.selection] : []);
+    if (!changes || changes['selection']) {
+      this.selected.setAttributions(this.selection?.properties.featureType === 'AGRICULTURAL_FIELD' ? MLR : this.selection ? LGL : undefined);
+      this.replace(this.selected, this.selection ? [this.selection] : []);
+    }
     if (!p.parcels && !p.labels) this.parcels.clear();
     if (!p.fields) this.fields.clear();
-    this.updateLabels();
+    if (!changes || (changes['preferences']
+        && changes['preferences'].previousValue?.labels !== p.labels)) this.updateLabels();
   }
 
   private fetchViewport() {
@@ -312,11 +326,39 @@ export class AtlasMapComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   private message(key: string): void { this.zone.run(() => this.notice.emit(key)); }
 
+  private trackTileLoads(source: XYZ | TileWMS): void {
+    this.tileEvents.push(source.on('tileloadstart', () => {
+      this.pendingTiles++;
+      if (this.pendingTiles === 1) {
+        this.loadingTimer = setTimeout(() => {
+          if (this.pendingTiles > 0 && !this.loadingVisible) {
+            this.loadingVisible = true;
+            this.zone.run(() => this.tilesLoading.emit(true));
+          }
+        }, 160);
+      }
+    }));
+    const finished = () => {
+      this.pendingTiles = Math.max(0, this.pendingTiles - 1);
+      if (this.pendingTiles === 0) {
+        if (this.loadingTimer) clearTimeout(this.loadingTimer);
+        if (this.loadingVisible) {
+          this.loadingVisible = false;
+          this.zone.run(() => this.tilesLoading.emit(false));
+        }
+      }
+    };
+    this.tileEvents.push(source.on('tileloadend', finished));
+    this.tileEvents.push(source.on('tileloaderror', finished));
+  }
+
   ngOnDestroy(): void {
     this.resize?.disconnect();
     this.subscription.unsubscribe();
     this.input.complete();
     unByKey(this.events);
+    unByKey(this.tileEvents);
+    if (this.loadingTimer) clearTimeout(this.loadingTimer);
     if (this.watch !== undefined) navigator.geolocation.clearWatch(this.watch);
     this.instance?.setTarget(undefined);
     this.instance?.dispose();

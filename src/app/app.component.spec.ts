@@ -1,3 +1,5 @@
+import { By } from '@angular/platform-browser';
+import { AtlasMapComponent } from './map/atlas-map.component';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { AppModule } from './app.module';
@@ -49,6 +51,22 @@ describe('FlurAtlas map interface', () => {
     localStorage.removeItem('fluratlas.map');
   });
 
+  it('keeps parsed geometries and labels when only the viewport changes', () => {
+    const component = fixture.componentInstance;
+    component.markings = [{ id: 1, status: 'OWNED', feature: parcel, note: '', version: 0, createdAt: '', updatedAt: '' }];
+    fixture.detectChanges();
+    const atlas = fixture.debugElement.query(By.directive(AtlasMapComponent)).componentInstance as AtlasMapComponent;
+    const read = spyOn<any>(atlas, 'read').and.callThrough();
+    const labels = spyOn<any>(atlas, 'updateLabels').and.callThrough();
+    component.preferences = { ...component.preferences, longitude: component.preferences.longitude + .001 };
+    fixture.detectChanges();
+    expect(read).not.toHaveBeenCalled();
+    expect(labels).not.toHaveBeenCalled();
+    component.selected = parcel;
+    fixture.detectChanges();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it('switches map layers and restores a guest preference in a new app instance', () => {
     const component = fixture.componentInstance;
     const container = fixture.nativeElement as HTMLElement;
@@ -92,5 +110,30 @@ describe('FlurAtlas map interface', () => {
     await fixture.whenStable();
     expect(container.querySelector<HTMLDialogElement>('.account-dialog')?.open).toBeTrue();
     expect(component.selected?.id).toBe(parcel.id);
+  });
+
+  it('keeps mobile and desktop map panels inside the viewport', () => {
+    const component = fixture.componentInstance;
+    component.searchOpen = true;
+    component.layers = true;
+    component.sidebar = true;
+    component.mapTilesLoading = true;
+    component.pick([parcel]);
+    fixture.detectChanges();
+    const canvas = fixture.nativeElement.querySelector('.canvas') as HTMLElement;
+    const canvasRect = canvas.getBoundingClientRect();
+    const selectors = ['.search-results', '.layer-panel', '.detail', '.map-tools', '.sidebar', '.map-loading'];
+    for (const selector of selectors) {
+      const element = fixture.nativeElement.querySelector(selector) as HTMLElement | null;
+      if (!element) continue;
+      const rect = element.getBoundingClientRect();
+      expect(rect.left).withContext(`${selector} left edge at ${window.innerWidth}px viewport`).toBeGreaterThanOrEqual(-1);
+      expect(rect.right).withContext(`${selector} right edge at ${window.innerWidth}px viewport`).toBeLessThanOrEqual(window.innerWidth + 1);
+      if (element.closest('.canvas')) {
+        expect(rect.top).withContext(`${selector} stays inside map top`).toBeGreaterThanOrEqual(canvasRect.top - 1);
+        expect(rect.bottom).withContext(`${selector} stays inside map bottom`).toBeLessThanOrEqual(canvasRect.bottom + 1);
+      }
+    }
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   });
 });

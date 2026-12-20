@@ -84,7 +84,11 @@
 
     <section class="canvas" [attr.aria-label]="'map' | translate">
       <app-atlas-map [preferences]="preferences" [config]="config" [markings]="markings" [selection]="selected"
-        (viewportChange)="viewport($event)" (picked)="pick($event)" (notice)="mapNotice = $event"></app-atlas-map>
+        (viewportChange)="viewport($event)" (picked)="pick($event)" (notice)="mapNotice = $event"
+        (tilesLoading)="mapTilesLoading = $event"></app-atlas-map>
+      <div *ngIf="mapTilesLoading" class="map-loading" role="status" aria-live="polite">
+        <span class="loading-spinner" aria-hidden="true"></span>{{ 'mapLoading' | translate }}
+      </div>
       <div class="map-tools">
         <button type="button" class="icon-button" [class.active]="layers" [attr.aria-expanded]="layers"
           [attr.aria-label]="'layers' | translate" [title]="'layers' | translate" (click)="layers = !layers"><ion-icon name="layers-outline"></ion-icon></button>

@@ -5,7 +5,7 @@ import { HTTP_INTERCEPTORS, HttpClientModule } from '@angular/common/http';
 import { ServiceWorkerModule } from '@angular/service-worker';
 import { IonicModule } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { add, close, contractOutline, expandOutline, layersOutline, locateOutline, mapOutline,
+import { add, close, contractOutline, expandOutline, homeOutline, layersOutline, locateOutline, mapOutline,
   menuOutline, personCircleOutline, remove, searchOutline, compassOutline } from 'ionicons/icons';
 import { environment } from '../environments/environment';
 import { AppComponent } from './app.component';
@@ -24,7 +24,7 @@ import { AuthInterceptor } from './core/http/auth.interceptor';
 })
 export class AppModule {
   constructor() {
-    addIcons({ add, close, contractOutline, expandOutline, layersOutline, locateOutline, mapOutline,
+    addIcons({ add, close, contractOutline, expandOutline, homeOutline, layersOutline, locateOutline, mapOutline,
       menuOutline, personCircleOutline, remove, searchOutline, compassOutline });
   }
 }

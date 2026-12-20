@@ -57,6 +57,7 @@ export class AppComponent implements OnInit, OnDestroy {
   layers = false;
   feedback = '';
   mapNotice = '';
+  mapTilesLoading = false;
   searchOpen = false;
   searchBusy = false;
   searchDone = false;

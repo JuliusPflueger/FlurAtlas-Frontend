@@ -26,7 +26,15 @@ module.exports = function (config) {
     },
     reporters: ['progress', 'kjhtml'],
     browsers: ['Chrome'],
-    customLaunchers: { ChromeHeadlessLocal: { base: 'ChromeHeadless', flags: ['--no-sandbox', '--disable-dev-shm-usage'] } },
+    customLaunchers: {
+      ChromeHeadlessLocal: { base: 'ChromeHeadless', flags: ['--no-sandbox', '--disable-dev-shm-usage'] },
+      ChromeHeadless360: { base: 'ChromeHeadless', flags: ['--no-sandbox', '--disable-dev-shm-usage', '--window-size=360,800'] },
+      ChromeHeadless390: { base: 'ChromeHeadless', flags: ['--no-sandbox', '--disable-dev-shm-usage', '--window-size=390,844'] },
+      ChromeHeadless768: { base: 'ChromeHeadless', flags: ['--no-sandbox', '--disable-dev-shm-usage', '--window-size=768,1024'] },
+      ChromeHeadless1440: { base: 'ChromeHeadless', flags: ['--no-sandbox', '--disable-dev-shm-usage', '--window-size=1440,900'] },
+      ChromeHeadless1920: { base: 'ChromeHeadless', flags: ['--no-sandbox', '--disable-dev-shm-usage', '--window-size=1920,1080'] },
+      ChromeHeadlessLandscape: { base: 'ChromeHeadless', flags: ['--no-sandbox', '--disable-dev-shm-usage', '--window-size=844,390'] }
+    },
     restartOnFileChange: true
   });
 };
