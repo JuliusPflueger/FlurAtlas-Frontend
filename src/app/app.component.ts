@@ -9,7 +9,7 @@ import { TranslationService } from './core/i18n/translation.service';
 import { AtlasMapComponent } from './map/atlas-map.component';
 import {
   DEFAULT_MAP_CONFIG, DEFAULT_PREFERENCES, LandCollection, LandFeature, LocationResult, MapConfig, Marking,
-  MarkingStatus, Preferences, STATUSES, summarize
+  LandLabel, ParcelReview, MarkingStatus, Preferences, STATUSES, summarize
 } from './map/map.models';
 
 type AccountMode = 'login' | 'setup' | 'register' | 'forgot' | 'reset' | 'verify' | 'resend' | 'profile' | 'password' | 'deleteAccount';
@@ -28,6 +28,8 @@ export class AppComponent implements OnInit, OnDestroy {
   private movement = 0;
   private localMapChanges = false;
   private pendingStatus?: MarkingStatus;
+  private indexedMarkings?: Marking[];
+  private markingIndex = new Map<string, Marking>();
   private emailToken = '';
 
   @ViewChild(AtlasMapComponent) map?: AtlasMapComponent;
@@ -41,6 +43,22 @@ export class AppComponent implements OnInit, OnDestroy {
   markings: Marking[] = [];
   selected?: LandFeature;
   choices: LandFeature[] = [];
+  labels: LandLabel[] = [];
+  displayName = '';
+  groupId = 0;
+  tagIds: number[] = [];
+  newTag = '';
+  filterGroup = 0;
+  filterTag = 0;
+  labelKind: 'GROUP' | 'TAG' = 'GROUP';
+  labelName = '';
+  labelDraft: Record<number, string> = {};
+  labelBusy = false;
+  replacementGroup = 0;
+  labelError = '';
+  review?: ParcelReview;
+  reviewBusy = false;
+  @ViewChild('labelsDialog') labelsDialog?: { nativeElement: HTMLDialogElement };
   note = '';
   busy = false;
   accountBusy = false;
@@ -102,6 +120,11 @@ export class AppComponent implements OnInit, OnDestroy {
     const previous = this.user;
     this.user = user;
     this.markings = [];
+    this.labels = [];
+    this.editOrganization();
+    this.review = undefined;
+    this.labelsDialog?.nativeElement.close();
+    this.filterGroup = this.filterTag = 0;
     this.note = '';
     clearTimeout(this.preferenceTimer);
     const session = ++this.session;
@@ -118,11 +141,13 @@ export class AppComponent implements OnInit, OnDestroy {
     if (matchMedia('(min-width: 1000px)').matches) this.sidebar = true;
     const movement = this.movement;
     try {
-      const [markings, remote] = await Promise.all([
-        this.api.get<Marking[]>('markings'), this.api.get<Preferences | null>('preferences')
+      const [markings, remote, labels] = await Promise.all([
+        this.api.get<Marking[]>('markings'), this.api.get<Preferences | null>('preferences'), this.api.get<LandLabel[]>('labels')
       ]);
       if (session !== this.session) return;
       this.markings = markings;
+      this.labels = labels;
+      this.editOrganization();
       this.note = this.currentMarking?.note ?? '';
       if (remote && !this.localMapChanges && !this.selected && movement === this.movement) {
         this.preferences = remote;
@@ -134,14 +159,24 @@ export class AppComponent implements OnInit, OnDestroy {
     }
   }
 
-  get currentMarking(): Marking | undefined { return this.markings.find(m => m.feature.id === this.selected?.id); }
+  private get markingByFeature(): Map<string, Marking> {
+    if (this.indexedMarkings !== this.markings) {
+      this.indexedMarkings = this.markings;
+      this.markingIndex = new Map(this.markings.map(marking => [marking.feature.id, marking]));
+    }
+    return this.markingIndex;
+  }
+  get currentMarking(): Marking | undefined { return this.selected ? this.markingByFeature.get(this.selected.id) : undefined; }
 
   get filteredMarkings(): Marking[] {
     const term = this.filter.trim().toLocaleLowerCase(this.translations.language);
     return this.markings.filter(marking => {
       const p = marking.feature.properties;
       return (!this.filterStatus || marking.status === this.filterStatus)
-        && [p.parcelNumber, p.sourceFeatureId, p.cadastralDistrict, p.municipality, marking.note]
+        && (!this.filterGroup || marking.groupId === this.filterGroup)
+        && (!this.filterTag || marking.tagIds.includes(this.filterTag))
+        && [p.parcelNumber, p.sourceFeatureId, p.cadastralDistrict, p.municipality, marking.note, marking.displayName,
+          this.labelText(marking.groupId), ...marking.tagIds.map(id => this.labelText(id))]
           .some(value => value?.toLocaleLowerCase(this.translations.language).includes(term));
     });
   }
@@ -153,6 +188,8 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   title(feature: LandFeature): string {
+    const custom = this.markingByFeature.get(feature.id)?.displayName;
+    if (custom) return custom;
     const p = feature.properties;
     const name = p.featureType === 'CADASTRAL_PARCEL' ? p.parcelNumber ?? p.sourceFeatureId : p.sourceFeatureId;
     return `${this.translations.translate(p.featureType)} ${name}`;
@@ -176,6 +213,8 @@ export class AppComponent implements OnInit, OnDestroy {
   select(feature?: LandFeature, zoom = false): void {
     if (this.busy) return;
     this.selected = feature;
+    this.review = undefined;
+    this.editOrganization();
     this.note = this.currentMarking?.note ?? '';
     if (feature) this.choices = [];
     if (feature && zoom) {
@@ -274,7 +313,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   async save(status: MarkingStatus): Promise<void> {
-    if (!this.selected || this.busy) return;
+    if (!this.selected || this.busy || this.labelBusy) return;
     if (!this.user) {
       this.pendingStatus = status;
       this.openAccount('login');
@@ -284,17 +323,21 @@ export class AppComponent implements OnInit, OnDestroy {
     const previous = this.currentMarking;
     const snapshot = this.markings;
     const feature = this.selected;
-    const draft: Marking = { feature, status, note: this.note, version: previous?.version ?? 0,
+    const draft: Marking = { feature, status, note: this.note, displayName: this.displayName.trim(),
+      groupId: this.groupId, tagIds: [...this.tagIds], version: previous?.version ?? 0,
       id: previous?.id ?? -1, createdAt: previous?.createdAt ?? '', updatedAt: '' };
     this.markings = [draft, ...snapshot.filter(m => m.feature.id !== feature.id)];
     this.busy = true;
     try {
       const saved = previous
-        ? await this.api.patch<Marking>(`markings/${previous.id}`, { status, note: draft.note, version: previous.version })
+        ? await this.api.patch<Marking>(`markings/${previous.id}`, { status, note: draft.note, version: previous.version,
+          displayName: draft.displayName, groupId: draft.groupId || null, tagIds: draft.tagIds })
         : await this.api.post<Marking>('markings', { featureType: feature.properties.featureType,
-          sourceFeatureId: feature.properties.sourceFeatureId, referenceYear: feature.properties.referenceYear, status, note: draft.note });
+          sourceFeatureId: feature.properties.sourceFeatureId, referenceYear: feature.properties.referenceYear, status, note: draft.note,
+          displayName: draft.displayName, groupId: draft.groupId || null, tagIds: draft.tagIds });
       if (session !== this.session) return;
       this.markings = this.markings.map(m => m.feature.id === feature.id ? saved : m);
+      this.groupId = saved.groupId;
       this.feedback = 'saved';
     } catch (error) {
       if (session !== this.session) return;
@@ -307,6 +350,91 @@ export class AppComponent implements OnInit, OnDestroy {
     } finally {
       this.busy = false;
     }
+  }
+
+  get groups(): LandLabel[] { return this.labels.filter(label => label.kind === 'GROUP'); }
+  get tags(): LandLabel[] { return this.labels.filter(label => label.kind === 'TAG'); }
+  labelText(id: number): string { return this.labels.find(label => label.id === id)?.name ?? ''; }
+  get organizationDirty(): boolean {
+    const m = this.currentMarking;
+    return !!m && (m.note !== this.note || m.displayName !== this.displayName.trim() || m.groupId !== this.groupId
+      || [...m.tagIds].sort().join(',') !== [...this.tagIds].sort().join(','));
+  }
+  private editOrganization(): void {
+    const m = this.currentMarking;
+    this.displayName = m?.displayName ?? '';
+    this.groupId = m?.groupId ?? this.groups[0]?.id ?? 0;
+    this.tagIds = [...(m?.tagIds ?? [])];
+    this.newTag = '';
+  }
+  toggleTag(id: number, checked: boolean): void {
+    this.tagIds = checked ? [...new Set([...this.tagIds, id])] : this.tagIds.filter(value => value !== id);
+  }
+  async addTag(): Promise<void> {
+    if (this.labelBusy || !this.user || !this.newTag.trim()) return;
+    const session = this.session;
+    const featureId = this.selected?.id;
+    const name = this.newTag.trim();
+    this.labelBusy = true;
+    try {
+      let label = this.tags.find(tag => tag.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+      if (!label) {
+        label = await this.api.post<LandLabel>('labels', { kind: 'TAG', name });
+        if (session !== this.session) return;
+        this.labels = [...this.labels, label];
+      }
+      if (this.selected?.id === featureId) { this.toggleTag(label.id, true); this.newTag = ''; }
+    } catch { if (session === this.session) this.feedback = 'labelError'; }
+    finally { this.labelBusy = false; }
+  }
+  openLabels(): void {
+    this.labelError = '';
+    this.labelDraft = Object.fromEntries(this.labels.map(label => [label.id, label.name]));
+    this.replacementGroup = this.groups[0]?.id ?? 0;
+    this.labelsDialog?.nativeElement.showModal();
+  }
+  async createLabel(): Promise<void> {
+    if (this.labelBusy || !this.labelName.trim()) return;
+    await this.changeLabels(() => this.api.post('labels', { kind: this.labelKind, name: this.labelName.trim() }));
+    if (!this.labelError) this.labelName = '';
+  }
+  async renameLabel(label: LandLabel): Promise<void> {
+    await this.changeLabels(() => this.api.patch(`labels/${label.id}`, { name: this.labelDraft[label.id].trim(), version: label.version }));
+  }
+  async deleteLabel(label: LandLabel): Promise<void> {
+    const replacement = label.kind === 'GROUP' ? `&replacement=${this.replacementGroup}` : '';
+    await this.changeLabels(() => this.api.delete(`labels/${label.id}?version=${label.version}${replacement}`));
+  }
+  private async changeLabels(action: () => Promise<unknown>): Promise<void> {
+    if (this.labelBusy || !this.user) return;
+    const session = this.session;
+    this.labelBusy = true; this.labelError = '';
+    try {
+      await action();
+      if (session !== this.session) return;
+      const [labels, markings] = await Promise.all([this.api.get<LandLabel[]>('labels'), this.api.get<Marking[]>('markings')]);
+      if (session !== this.session) return;
+      this.labels = labels; this.markings = markings;
+      this.labelDraft = Object.fromEntries(labels.map(label => [label.id, label.name]));
+      if (!labels.some(l => l.id === this.filterGroup)) this.filterGroup = 0;
+      if (!labels.some(l => l.id === this.filterTag)) this.filterTag = 0;
+      if (!labels.some(l => l.id === this.replacementGroup)) this.replacementGroup = this.groups[0]?.id ?? 0;
+      if (!labels.some(l => l.id === this.groupId)) this.groupId = this.currentMarking?.groupId ?? this.groups[0]?.id ?? 0;
+      this.tagIds = this.tagIds.filter(id => labels.some(l => l.id === id));
+    } catch { if (session === this.session) this.labelError = 'labelError'; }
+    finally { this.labelBusy = false; }
+  }
+  async reviewParcel(): Promise<void> {
+    const marking = this.currentMarking;
+    if (!marking || this.reviewBusy) return;
+    const session = this.session;
+    this.reviewBusy = true; this.review = undefined;
+    try {
+      const review = await this.api.post<ParcelReview>(`markings/${marking.id}/review`, {});
+      if (session === this.session && this.currentMarking?.id === marking.id) this.review = review;
+    } catch (error) {
+      if (session === this.session) this.feedback = error instanceof HttpErrorResponse && error.status === 429 ? 'rateError' : 'reviewError';
+    } finally { this.reviewBusy = false; }
   }
 
   requestRemove(): void {

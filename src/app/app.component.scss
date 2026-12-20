@@ -148,3 +148,27 @@ dialog .section-head > div { display: flex; gap: 10px; align-items: center; }
   .detail { right: 9px; max-height: calc(100% - 81px); }
   .layer-panel { top: 58px; right: 9px; }
 }
+
+.organization-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-block: 10px; }
+.organization-filters label { display: grid; gap: 4px; min-width: 0; font-size: 13px; }
+.organization-filters select, .organization-editor select { width: 100%; min-width: 0; }
+.organization-editor { border: 0; padding: 0; margin: 0; min-width: 0; }
+.inline-create, .label-create { display: flex; gap: 6px; margin-top: 10px; }
+.inline-create input, .label-create input { flex: 1; min-width: 0; }
+.tag-options { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow: auto; margin-block: 7px; }
+.tag-option { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 9px; overflow-wrap: anywhere; max-width: 100%; }
+.tag-option input { flex: none; }
+.parcel-review { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.parcel-review strong, .parcel-review small { display: block; margin-top: 7px; }
+.labels-dialog { width: min(calc(100% - 24px), 640px); }
+.labels-dialog select { width: 100%; min-width: 0; }
+.label-create select { width: auto; }
+.label-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; margin-top: 12px; align-items: center; }
+.label-row small { grid-column: 1 / -1; }
+@media (max-width: 480px) {
+  .label-create { flex-wrap: wrap; }
+  .label-create select { max-width: 100%; }
+  .label-row { grid-template-columns: 1fr 1fr; }
+  .label-row input { grid-column: 1 / -1; }
+  .label-row button { min-width: 0; padding-inline: 5px; }
+}

@@ -67,12 +67,17 @@
             <option value="">{{ 'all' | translate }}</option><option *ngFor="let status of statuses" [value]="status">{{ status | translate }}</option>
           </select>
         </div>
+        <div class="organization-filters">
+          <label>{{ 'group' | translate }}<select [(ngModel)]="filterGroup"><option [ngValue]="0">{{ 'allGroups' | translate }}</option><option *ngFor="let group of groups" [ngValue]="group.id">{{ group.name }}</option></select></label>
+          <label>{{ 'tags' | translate }}<select [(ngModel)]="filterTag"><option [ngValue]="0">{{ 'allTags' | translate }}</option><option *ngFor="let tag of tags" [ngValue]="tag.id">{{ tag.name }}</option></select></label>
+        </div>
+        <button type="button" class="quiet wide" (click)="openLabels()">{{ 'manageLabels' | translate }}</button>
         <button *ngIf="markings.length" type="button" class="secondary wide" (click)="fitAll()">{{ 'zoomAll' | translate }}</button>
         <p *ngIf="!filteredMarkings.length" class="muted">{{ (markings.length ? 'noResults' : 'emptyLand') | translate }}</p>
         <button *ngFor="let marking of filteredMarkings" class="list-item" type="button"
           [class.active]="selected?.id === marking.feature.id" (click)="select(marking.feature, true)">
           <i class="swatch" [attr.data-status]="marking.status"></i>
-          <span><strong>{{ title(marking.feature) }}</strong><small>{{ marking.feature.properties.cadastralDistrict || (marking.status | translate) }}</small></span>
+          <span><strong>{{ title(marking.feature) }}</strong><small>{{ labelText(marking.groupId) }} · {{ marking.feature.properties.parcelNumber || marking.feature.properties.sourceFeatureId }}</small></span>
           <small *ngIf="marking.feature.properties.areaSquareMeters !== null">{{ hectares(marking.feature.properties.areaSquareMeters!) }}</small>
         </button>
       </ng-container>
@@ -135,7 +140,7 @@
 
       <section *ngIf="selected as feature" class="detail panel" [attr.aria-label]="title(feature)">
         <div class="section-head">
-          <div><small class="feature-kind">{{ feature.properties.featureType | translate }}</small><h2>{{ feature.properties.parcelNumber || feature.properties.sourceFeatureId }}</h2></div>
+          <div><small class="feature-kind">{{ feature.properties.featureType | translate }}</small><h2>{{ currentMarking?.displayName || feature.properties.parcelNumber || feature.properties.sourceFeatureId }}</h2></div>
           <button type="button" class="icon-button plain" [disabled]="busy" [attr.aria-label]="'close' | translate" (click)="select()"><ion-icon name="close"></ion-icon></button>
         </div>
         <dl class="details-grid">
@@ -149,18 +154,39 @@
         </dl>
         <div class="mark-actions">
           <button *ngFor="let status of statuses" type="button" class="status-button" [class.active]="currentMarking?.status === status"
-            [attr.aria-pressed]="currentMarking?.status === status" [disabled]="busy" (click)="save(status)">
+            [attr.aria-pressed]="currentMarking?.status === status" [disabled]="busy || labelBusy" (click)="save(status)">
             <i class="swatch" [attr.data-status]="status"></i>{{ status | translate }}
           </button>
         </div>
+        <fieldset *ngIf="user" class="organization-editor" [disabled]="busy || labelBusy">
+          <label class="note-label">{{ 'customName' | translate }}<input [(ngModel)]="displayName" maxlength="120" [placeholder]="'customNameHint' | translate"></label>
+          <label class="note-label">{{ 'group' | translate }}<select [(ngModel)]="groupId"><option *ngFor="let group of groups" [ngValue]="group.id">{{ group.name }}</option></select></label>
+          <span class="note-label">{{ 'tags' | translate }}</span>
+          <div class="tag-options"><label *ngFor="let tag of tags" class="tag-option"><input type="checkbox" [checked]="tagIds.includes(tag.id)" [disabled]="!tagIds.includes(tag.id) && tagIds.length >= 20" (change)="toggleTag(tag.id, $any($event.target).checked)">{{ tag.name }}</label></div>
+          <div class="inline-create"><input [(ngModel)]="newTag" maxlength="80" [placeholder]="'newTag' | translate" [attr.aria-label]="'newTag' | translate" list="existing-tags" (keydown.enter)="$event.preventDefault(); addTag()">
+            <datalist id="existing-tags"><option *ngFor="let tag of tags" [value]="tag.name"></option></datalist>
+            <button type="button" class="secondary" [disabled]="!newTag.trim() || tagIds.length >= 20" (click)="addTag()">{{ 'add' | translate }}</button></div>
+          <button type="button" class="quiet" (click)="openLabels()">{{ 'manageLabels' | translate }}</button>
+        </fieldset>
         <label *ngIf="user" class="note-label">{{ 'note' | translate }}
           <textarea [(ngModel)]="note" rows="2" maxlength="4000" [placeholder]="'notePlaceholder' | translate"></textarea>
         </label>
         <div class="panel-actions">
-          <button *ngIf="currentMarking as marking" type="button" class="primary" [disabled]="busy || marking.note === note" (click)="save(marking.status)">{{ 'saveNote' | translate }}</button>
+          <button *ngIf="currentMarking as marking" type="button" class="primary" [disabled]="busy || labelBusy || !organizationDirty" (click)="save(marking.status)">{{ 'saveDetails' | translate }}</button>
           <button type="button" class="secondary" (click)="map?.fit([feature])">{{ 'zoomFeature' | translate }}</button>
           <button *ngIf="currentMarking" type="button" class="danger quiet" [disabled]="busy" (click)="requestRemove()">{{ 'removeMark' | translate }}</button>
         </div>
+        <section *ngIf="currentMarking && feature.properties.featureType === 'CADASTRAL_PARCEL'" class="parcel-review">
+          <button type="button" class="secondary wide" [disabled]="reviewBusy || busy" (click)="reviewParcel()">{{ (reviewBusy ? 'checkingParcel' : 'checkParcel') | translate }}</button>
+          <div *ngIf="review as result" role="status">
+            <strong>{{ ('review_' + result.status) | translate }}</strong>
+            <small>{{ 'checkedAt' | translate }} {{ result.checkedAt | date:'dd.MM.yyyy HH:mm' }}</small>
+            <small>{{ 'savedSourceDate' | translate }} {{ result.savedRetrievedAt | date:'dd.MM.yyyy' }}</small>
+            <ul *ngIf="result.differences.length"><li *ngFor="let difference of result.differences">{{ ('difference_' + difference) | translate }}</li></ul>
+            <p *ngIf="result.current && result.differences.includes('area')">{{ 'officialAreaNow' | translate }}: {{ result.current.properties.areaSquareMeters === null ? ('notAvailable' | translate) : squareMeters(result.current.properties.areaSquareMeters!) }}</p>
+            <p *ngIf="result.status !== 'UNCHANGED'" class="muted">{{ 'reviewPreserved' | translate }}</p>
+          </div>
+        </section>
         <small class="source">{{ (feature.properties.featureType === 'CADASTRAL_PARCEL' ? 'sourceAlkis' : 'sourceFiona') | translate }}
           · {{ feature.properties.sourceRetrievedAt | date:'dd.MM.yyyy' }}</small>
       </section>
@@ -232,4 +258,23 @@
     <button class="secondary" type="button" (click)="deleteDialog.close()">{{ 'cancel' | translate }}</button>
     <button class="danger secondary" type="button" (click)="remove()">{{ 'removeMark' | translate }}</button>
   </div>
+</dialog>
+
+<dialog #labelsDialog class="panel labels-dialog" [attr.aria-label]="'manageLabels' | translate">
+  <div class="section-head"><h2>{{ 'manageLabels' | translate }}</h2><button type="button" class="icon-button plain" [disabled]="labelBusy" [attr.aria-label]="'close' | translate" (click)="labelsDialog.close()"><ion-icon name="close"></ion-icon></button></div>
+  <p class="muted">{{ 'groupsHint' | translate }}</p>
+  <form class="label-create" (ngSubmit)="createLabel()">
+    <select name="kind" [(ngModel)]="labelKind" [attr.aria-label]="'labelKind' | translate"><option value="GROUP">{{ 'group' | translate }}</option><option value="TAG">{{ 'tag' | translate }}</option></select>
+    <input name="labelName" [(ngModel)]="labelName" required maxlength="80" [placeholder]="'labelName' | translate" [attr.aria-label]="'labelName' | translate">
+    <button class="primary" type="submit" [disabled]="labelBusy || !labelName.trim()">{{ 'add' | translate }}</button>
+  </form>
+  <label class="note-label">{{ 'replacementGroup' | translate }}<select [(ngModel)]="replacementGroup"><option *ngFor="let group of groups" [ngValue]="group.id">{{ group.name }}</option></select></label>
+  <p class="muted">{{ 'deleteLabelHint' | translate }}</p>
+  <div *ngFor="let label of labels" class="label-row">
+    <small>{{ (label.kind === 'GROUP' ? 'group' : 'tag') | translate }}</small>
+    <input [(ngModel)]="labelDraft[label.id]" maxlength="80" [disabled]="labelBusy" [attr.aria-label]="'labelName' | translate">
+    <button type="button" class="secondary" [disabled]="labelBusy || !(labelDraft[label.id] || '').trim()" (click)="renameLabel(label)">{{ 'saveDetails' | translate }}</button>
+    <button type="button" class="quiet danger" [disabled]="labelBusy || (label.kind === 'GROUP' && (!replacementGroup || replacementGroup === label.id))" (click)="deleteLabel(label)">{{ 'deleteLabel' | translate }}</button>
+  </div>
+  <p *ngIf="labelError" class="error" role="alert">{{ labelError | translate }}</p>
 </dialog>

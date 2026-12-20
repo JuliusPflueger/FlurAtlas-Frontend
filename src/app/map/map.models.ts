@@ -36,11 +36,21 @@ export interface LandCollection {
   truncated: boolean;
 }
 
+export interface LandLabel { id: number; kind: 'GROUP' | 'TAG'; name: string; version: number; }
+export interface ParcelReview {
+  status: 'UNCHANGED' | 'CHANGED' | 'NOT_FOUND' | 'UNAVAILABLE';
+  checkedAt: string; savedRetrievedAt: string; savedVersion: number;
+  differences: string[]; current: LandFeature | null;
+}
+
 export interface Marking {
   id: number;
   feature: LandFeature;
   status: MarkingStatus;
   note: string;
+  displayName: string;
+  groupId: number;
+  tagIds: number[];
   version: number;
   createdAt: string;
   updatedAt: string;

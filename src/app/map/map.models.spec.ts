@@ -10,7 +10,7 @@ function marking(id: number, status: MarkingStatus, area: number | null, year: n
       landUse: null, cropCode: null, cropGroup: null, sourceRetrievedAt: ''
     }
   };
-  return { id, status, feature, note: '', version: 0, createdAt: '', updatedAt: '' };
+  return { id, status, feature, note: '', displayName: '', groupId: 1, tagIds: [], version: 0, createdAt: '', updatedAt: '' };
 }
 
 describe('Personal area statistics', () => {

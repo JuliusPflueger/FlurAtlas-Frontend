@@ -33,7 +33,7 @@ describe('FlurAtlas map interface', () => {
   beforeEach(async () => {
     localStorage.removeItem('fluratlas.map');
     sessionStorage.clear();
-    api = jasmine.createSpyObj<ApiService>('ApiService', ['get', 'getObservable', 'put']);
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['get', 'getObservable', 'put', 'post', 'patch', 'delete']);
     api.get.and.callFake(<T>(path: string) => path === 'agricultural-fields/years'
       ? Promise.resolve([2025, 2024] as T) : Promise.reject());
     api.getObservable.and.returnValue(of({ type: 'FeatureCollection', features: [parcel], truncated: false }));
@@ -79,7 +79,7 @@ describe('FlurAtlas map interface', () => {
 
   it('keeps parsed geometries and labels when only the viewport changes', () => {
     const component = fixture.componentInstance;
-    component.markings = [{ id: 1, status: 'OWNED', feature: parcel, note: '', version: 0, createdAt: '', updatedAt: '' }];
+    component.markings = [{ id: 1, status: 'OWNED', feature: parcel, note: '', displayName: '', groupId: 1, tagIds: [], version: 0, createdAt: '', updatedAt: '' }];
     fixture.detectChanges();
     const atlas = fixture.debugElement.query(By.directive(AtlasMapComponent)).componentInstance as AtlasMapComponent;
     const read = spyOn<any>(atlas, 'read').and.callThrough();
@@ -136,6 +136,58 @@ describe('FlurAtlas map interface', () => {
     await fixture.whenStable();
     expect(container.querySelector<HTMLDialogElement>('.account-dialog')?.open).toBeTrue();
     expect(component.selected?.id).toBe(parcel.id);
+  });
+
+  it('searches and filters private names, groups and tags', () => {
+    const component = fixture.componentInstance;
+    component.labels = [{ id: 1, kind: 'GROUP', name: 'Beim Hof', version: 0 }, { id: 2, kind: 'TAG', name: 'Streuobstwiese', version: 0 }];
+    component.markings = [{ id: 1, feature: parcel, status: 'OWNED', note: '', displayName: 'Apfelgarten', groupId: 1, tagIds: [2], version: 0, createdAt: '', updatedAt: '' }];
+    for (const filter of ['apfelgarten', 'hof', 'streuobst']) {
+      component.filter = filter;
+      expect(component.filteredMarkings.length).toBe(1);
+    }
+    component.filterTag = 99;
+    expect(component.filteredMarkings.length).toBe(0);
+    component.filterTag = 2;
+    component.filterGroup = 1;
+    expect(component.filteredMarkings.length).toBe(1);
+    expect(component.title(parcel)).toBe('Apfelgarten');
+  });
+
+  it('saves organization and reuses an existing tag without creating a duplicate', async () => {
+    const component = fixture.componentInstance;
+    component.user = { id: 1, username: 'owner', email: 'owner@example.test' };
+    component.labels = [{ id: 1, kind: 'GROUP', name: 'Hof', version: 0 }, { id: 2, kind: 'TAG', name: 'Weide', version: 0 }];
+    const saved = { id: 1, feature: parcel, status: 'OWNED' as const, note: '', displayName: 'Obere Weide', groupId: 1, tagIds: [2], version: 0, createdAt: '', updatedAt: '' };
+    component.select(parcel);
+    component.displayName = saved.displayName;
+    component.newTag = 'weide';
+    await component.addTag();
+    expect(api.post).not.toHaveBeenCalled();
+    expect(component.tagIds).toEqual([2]);
+    api.post.and.returnValue(Promise.resolve(saved));
+    await component.save('OWNED');
+    expect(api.post).toHaveBeenCalledWith('markings', jasmine.objectContaining({ displayName: saved.displayName, groupId: 1, tagIds: [2] }));
+    component.select();
+    component.select(parcel);
+    expect(component.displayName).toBe(saved.displayName);
+    expect(component.groupId).toBe(1);
+    expect(component.tagIds).toEqual([2]);
+  });
+
+  it('renders the organization editor and manager within a mobile viewport', () => {
+    const component = fixture.componentInstance;
+    component.user = { id: 1, username: 'owner', email: 'owner@example.test' };
+    component.labels = [{ id: 1, kind: 'GROUP', name: 'Eine lange Gruppenbezeichnung für eine private Fläche', version: 0 }];
+    component.select(parcel);
+    fixture.detectChanges();
+    component.openLabels();
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('.labels-dialog') as HTMLDialogElement;
+    expect(dialog.open).toBeTrue();
+    expect(dialog.getBoundingClientRect().right).toBeLessThanOrEqual(innerWidth);
+    expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
+    dialog.close();
   });
 
   it('keeps mobile and desktop map panels inside the viewport', () => {
