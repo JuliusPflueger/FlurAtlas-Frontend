@@ -2,6 +2,8 @@ import { By } from '@angular/platform-browser';
 import { AtlasMapComponent } from './map/atlas-map.component';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
+import DragPan from 'ol/interaction/DragPan.js';
+import MapBrowserEvent from 'ol/MapBrowserEvent.js';
 import { AppModule } from './app.module';
 import { AppComponent } from './app.component';
 import { ApiService } from './core/http/api.service';
@@ -49,6 +51,30 @@ describe('FlurAtlas map interface', () => {
   afterEach(() => {
     fixture.destroy();
     localStorage.removeItem('fluratlas.map');
+  });
+
+  it('pans with a touch pointer while focus remains outside the map', () => {
+    const atlas = fixture.debugElement.query(By.directive(AtlasMapComponent)).componentInstance as AtlasMapComponent;
+    const map = atlas['instance']!;
+    const pan = map.getInteractions().getArray().find(item => item instanceof DragPan)!;
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.account-button')!;
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    const before = map.getView().getCenter()!.slice();
+    const send = (type: string, clientX: number) => {
+      const pointer = new PointerEvent(type === 'pointerdrag' ? 'pointermove' : type, {
+        pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1,
+        clientX, clientY: 180, cancelable: true
+      });
+      pan.handleEvent(new MapBrowserEvent(type, map, pointer, type === 'pointerdrag', undefined,
+        type === 'pointerup' ? [] : [pointer]));
+    };
+    send('pointerdown', 120);
+    send('pointerdrag', 130);
+    send('pointerdrag', 180);
+    send('pointerup', 180);
+    expect(map.getView().getCenter()).not.toEqual(before);
+    expect(document.activeElement).toBe(button);
   });
 
   it('keeps parsed geometries and labels when only the viewport changes', () => {

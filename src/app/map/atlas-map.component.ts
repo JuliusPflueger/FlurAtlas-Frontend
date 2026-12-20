@@ -14,6 +14,7 @@ import VectorSource from 'ol/source/Vector.js';
 import XYZ from 'ol/source/XYZ.js';
 import TileWMS from 'ol/source/TileWMS.js';
 import { defaults, ScaleLine } from 'ol/control.js';
+import { defaults as defaultInteractions } from 'ol/interaction/defaults.js';
 import { fromLonLat, toLonLat } from 'ol/proj.js';
 import { boundingExtent, extend } from 'ol/extent.js';
 import { circular } from 'ol/geom/Polygon.js';
@@ -28,7 +29,7 @@ const MLR = 'Datengrundlage: <a href="https://mlr.baden-wuerttemberg.de">MLR</a>
   + ') · <a href="https://www.govdata.de/dl-de/by-2-0">dl-de/by-2.0</a>';
 const BW_EXTENT = boundingExtent([fromLonLat([7.33, 47.46]), fromLonLat([10.67, 49.82])]);
 const EMPTY: LandCollection = { type: 'FeatureCollection', features: [], truncated: false };
-const AREA_MIN_ZOOM = 17;
+const AREA_MIN_ZOOM = 16;
 const LABEL_MIN_ZOOM = 17;
 
 @Component({
@@ -103,6 +104,7 @@ export class AtlasMapComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.instance = new OlMap({
         target: this.surface.nativeElement,
         view: this.view,
+        interactions: defaultInteractions({ onFocusOnly: false }),
         layers: [this.satellite, this.street, this.aerial, this.fieldLayer, this.parcelLayer,
           this.personalLayer, this.labelLayer, this.selectionLayer, this.gpsLayer],
         controls: defaults({ zoom: false, rotate: false, attributionOptions: { collapsible: false } })
