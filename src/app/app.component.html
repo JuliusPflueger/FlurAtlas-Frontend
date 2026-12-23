@@ -77,7 +77,7 @@
         <button *ngFor="let marking of filteredMarkings" class="list-item" type="button"
           [class.active]="selected?.id === marking.feature.id" (click)="select(marking.feature, true)">
           <i class="swatch" [attr.data-status]="marking.status"></i>
-          <span><strong>{{ title(marking.feature) }}</strong><small>{{ labelText(marking.groupId) }} · {{ marking.feature.properties.parcelNumber || marking.feature.properties.sourceFeatureId }}</small></span>
+          <span><strong>{{ title(marking.feature) }}</strong><small>{{ marking.groupId === null ? ('noGroup' | translate) : labelText(marking.groupId) }} · {{ marking.feature.properties.parcelNumber || marking.feature.properties.sourceFeatureId }}</small></span>
           <small *ngIf="marking.feature.properties.areaSquareMeters !== null">{{ hectares(marking.feature.properties.areaSquareMeters!) }}</small>
         </button>
       </ng-container>
@@ -160,7 +160,7 @@
         </div>
         <fieldset *ngIf="user" class="organization-editor" [disabled]="busy || labelBusy">
           <label class="note-label">{{ 'customName' | translate }}<input [(ngModel)]="displayName" maxlength="120" [placeholder]="'customNameHint' | translate"></label>
-          <label class="note-label">{{ 'group' | translate }}<select [(ngModel)]="groupId"><option *ngFor="let group of groups" [ngValue]="group.id">{{ group.name }}</option></select></label>
+          <label class="note-label">{{ 'group' | translate }}<select [(ngModel)]="groupId"><option [ngValue]="null">{{ 'noGroup' | translate }}</option><option *ngFor="let group of groups" [ngValue]="group.id">{{ group.name }}</option></select></label>
           <span class="note-label">{{ 'tags' | translate }}</span>
           <div class="tag-options"><label *ngFor="let tag of tags" class="tag-option"><input type="checkbox" [checked]="tagIds.includes(tag.id)" [disabled]="!tagIds.includes(tag.id) && tagIds.length >= 20" (change)="toggleTag(tag.id, $any($event.target).checked)">{{ tag.name }}</label></div>
           <div class="inline-create"><input [(ngModel)]="newTag" maxlength="80" [placeholder]="'newTag' | translate" [attr.aria-label]="'newTag' | translate" list="existing-tags" (keydown.enter)="$event.preventDefault(); addTag()">
@@ -268,13 +268,13 @@
     <input name="labelName" [(ngModel)]="labelName" required maxlength="80" [placeholder]="'labelName' | translate" [attr.aria-label]="'labelName' | translate">
     <button class="primary" type="submit" [disabled]="labelBusy || !labelName.trim()">{{ 'add' | translate }}</button>
   </form>
-  <label class="note-label">{{ 'replacementGroup' | translate }}<select [(ngModel)]="replacementGroup"><option *ngFor="let group of groups" [ngValue]="group.id">{{ group.name }}</option></select></label>
+  <label class="note-label">{{ 'replacementGroup' | translate }}<select [(ngModel)]="replacementGroup"><option [ngValue]="0">{{ 'noGroup' | translate }}</option><option *ngFor="let group of groups" [ngValue]="group.id">{{ group.name }}</option></select></label>
   <p class="muted">{{ 'deleteLabelHint' | translate }}</p>
   <div *ngFor="let label of labels" class="label-row">
     <small>{{ (label.kind === 'GROUP' ? 'group' : 'tag') | translate }}</small>
     <input [(ngModel)]="labelDraft[label.id]" maxlength="80" [disabled]="labelBusy" [attr.aria-label]="'labelName' | translate">
     <button type="button" class="secondary" [disabled]="labelBusy || !(labelDraft[label.id] || '').trim()" (click)="renameLabel(label)">{{ 'saveDetails' | translate }}</button>
-    <button type="button" class="quiet danger" [disabled]="labelBusy || (label.kind === 'GROUP' && (!replacementGroup || replacementGroup === label.id))" (click)="deleteLabel(label)">{{ 'deleteLabel' | translate }}</button>
+    <button type="button" class="quiet danger" [disabled]="labelBusy || (label.kind === 'GROUP' && replacementGroup === label.id)" (click)="deleteLabel(label)">{{ 'deleteLabel' | translate }}</button>
   </div>
   <p *ngIf="labelError" class="error" role="alert">{{ labelError | translate }}</p>
 </dialog>

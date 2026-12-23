@@ -53,6 +53,27 @@ describe('FlurAtlas map interface', () => {
     localStorage.removeItem('fluratlas.map');
   });
 
+  it('starts without a group even when groups exist and saves removing a group', async () => {
+    const component = fixture.componentInstance;
+    component.labels = [{ id: 13, kind: 'GROUP', name: 'Farm', version: 0 }];
+    component.selected = parcel;
+    component['editOrganization']();
+    expect(component.groupId).toBeNull();
+    component.user = { id: 1, username: 'test', email: 'test@example.test' };
+    const marking = { id: 7, status: 'OWNED' as const, feature: parcel, note: '', displayName: '',
+      groupId: 13, tagIds: [], version: 0, createdAt: '', updatedAt: '' };
+    component.markings = [marking];
+    component['editOrganization']();
+    expect(component.groupId).toBe(13);
+    component.groupId = null;
+    expect(component.organizationDirty).toBeTrue();
+    api.patch.and.resolveTo({ ...marking, groupId: null, version: 1 });
+    await component.save('OWNED');
+    expect(api.patch).toHaveBeenCalledWith('markings/7', jasmine.objectContaining({ groupId: null, clearGroup: true }));
+    expect(component.currentMarking?.groupId).toBeNull();
+    expect(component.organizationDirty).toBeFalse();
+  });
+
   it('pans with a touch pointer while focus remains outside the map', () => {
     const atlas = fixture.debugElement.query(By.directive(AtlasMapComponent)).componentInstance as AtlasMapComponent;
     const map = atlas['instance']!;

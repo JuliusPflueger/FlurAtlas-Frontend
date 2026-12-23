@@ -49,7 +49,7 @@ export interface Marking {
   status: MarkingStatus;
   note: string;
   displayName: string;
-  groupId: number;
+  groupId: number | null;
   tagIds: number[];
   version: number;
   createdAt: string;

@@ -45,7 +45,7 @@ export class AppComponent implements OnInit, OnDestroy {
   choices: LandFeature[] = [];
   labels: LandLabel[] = [];
   displayName = '';
-  groupId = 0;
+  groupId: number | null = null;
   tagIds: number[] = [];
   newTag = '';
   filterGroup = 0;
@@ -331,7 +331,7 @@ export class AppComponent implements OnInit, OnDestroy {
     try {
       const saved = previous
         ? await this.api.patch<Marking>(`markings/${previous.id}`, { status, note: draft.note, version: previous.version,
-          displayName: draft.displayName, groupId: draft.groupId || null, tagIds: draft.tagIds })
+          displayName: draft.displayName, groupId: draft.groupId, clearGroup: draft.groupId === null, tagIds: draft.tagIds })
         : await this.api.post<Marking>('markings', { featureType: feature.properties.featureType,
           sourceFeatureId: feature.properties.sourceFeatureId, referenceYear: feature.properties.referenceYear, status, note: draft.note,
           displayName: draft.displayName, groupId: draft.groupId || null, tagIds: draft.tagIds });
@@ -354,7 +354,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   get groups(): LandLabel[] { return this.labels.filter(label => label.kind === 'GROUP'); }
   get tags(): LandLabel[] { return this.labels.filter(label => label.kind === 'TAG'); }
-  labelText(id: number): string { return this.labels.find(label => label.id === id)?.name ?? ''; }
+  labelText(id: number | null): string { return this.labels.find(label => label.id === id)?.name ?? ''; }
   get organizationDirty(): boolean {
     const m = this.currentMarking;
     return !!m && (m.note !== this.note || m.displayName !== this.displayName.trim() || m.groupId !== this.groupId
@@ -363,7 +363,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private editOrganization(): void {
     const m = this.currentMarking;
     this.displayName = m?.displayName ?? '';
-    this.groupId = m?.groupId ?? this.groups[0]?.id ?? 0;
+    this.groupId = m?.groupId ?? null;
     this.tagIds = [...(m?.tagIds ?? [])];
     this.newTag = '';
   }
@@ -390,7 +390,7 @@ export class AppComponent implements OnInit, OnDestroy {
   openLabels(): void {
     this.labelError = '';
     this.labelDraft = Object.fromEntries(this.labels.map(label => [label.id, label.name]));
-    this.replacementGroup = this.groups[0]?.id ?? 0;
+    this.replacementGroup = 0;
     this.labelsDialog?.nativeElement.showModal();
   }
   async createLabel(): Promise<void> {
@@ -402,7 +402,7 @@ export class AppComponent implements OnInit, OnDestroy {
     await this.changeLabels(() => this.api.patch(`labels/${label.id}`, { name: this.labelDraft[label.id].trim(), version: label.version }));
   }
   async deleteLabel(label: LandLabel): Promise<void> {
-    const replacement = label.kind === 'GROUP' ? `&replacement=${this.replacementGroup}` : '';
+    const replacement = label.kind === 'GROUP' && this.replacementGroup ? `&replacement=${this.replacementGroup}` : '';
     await this.changeLabels(() => this.api.delete(`labels/${label.id}?version=${label.version}${replacement}`));
   }
   private async changeLabels(action: () => Promise<unknown>): Promise<void> {
@@ -418,8 +418,8 @@ export class AppComponent implements OnInit, OnDestroy {
       this.labelDraft = Object.fromEntries(labels.map(label => [label.id, label.name]));
       if (!labels.some(l => l.id === this.filterGroup)) this.filterGroup = 0;
       if (!labels.some(l => l.id === this.filterTag)) this.filterTag = 0;
-      if (!labels.some(l => l.id === this.replacementGroup)) this.replacementGroup = this.groups[0]?.id ?? 0;
-      if (!labels.some(l => l.id === this.groupId)) this.groupId = this.currentMarking?.groupId ?? this.groups[0]?.id ?? 0;
+      if (!labels.some(l => l.id === this.replacementGroup)) this.replacementGroup = 0;
+      if (!labels.some(l => l.id === this.groupId)) this.groupId = this.currentMarking?.groupId ?? null;
       this.tagIds = this.tagIds.filter(id => labels.some(l => l.id === id));
     } catch { if (session === this.session) this.labelError = 'labelError'; }
     finally { this.labelBusy = false; }

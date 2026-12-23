@@ -11,7 +11,7 @@ export class AuthInterceptor implements HttpInterceptor {
   private refreshRequest$: Observable<string | null> | null = null;
 
   intercept(request: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
-    if (!/^\/api\/(account|preferences|markings|statistics)(\/|\?|$)/.test(request.url)) {
+    if (!/^\/api\/(account|preferences|markings|statistics|labels)(\/|\?|$)/.test(request.url)) {
       return next.handle(request);
     }
     const send = (token: string | null) => next.handle(token
