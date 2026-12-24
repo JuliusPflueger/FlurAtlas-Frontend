@@ -1,4 +1,6 @@
 :host { display: block; }
+// Keep browser zoom gestures off the HUD while allowing panels to scroll.
+.topbar, .panel, .map-tools, dialog { touch-action: pan-x pan-y; }
 .shell { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
 .topbar {
   position: relative; z-index: 5; min-height: 64px; display: grid; grid-template-columns: auto minmax(160px, 530px) auto;
@@ -114,6 +116,11 @@ dialog .section-head > div { display: flex; gap: 10px; align-items: center; }
 .account-links { display: flex; flex-wrap: wrap; align-items: center; margin-top: 10px; gap: 2px; }
 .account-links label { margin-left: auto; font-size: 13px; }
 .error { color: #c34646; }
+
+@media (any-pointer: coarse) {
+  // iOS zooms focused form controls when their text is smaller than 16px.
+  input:not([type=checkbox],[type=range]), textarea, select { font-size: 16px; }
+}
 
 @media (max-width: 999px) {
   .workspace.sidebar-open { grid-template-columns: minmax(0, 1fr); }
