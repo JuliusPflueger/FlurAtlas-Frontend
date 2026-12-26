@@ -1,4 +1,13 @@
 export const DE: Record<string, string> = {
+  "findParcel": "Flurstück suchen",
+  "municipalityExample": "z. B. Balg oder Baden-Baden",
+  "parcelExample": "z. B. 12105 oder 1824/2",
+  "locationLabel": "Ort oder Adresse",
+  "locationExample": "z. B. Baden-Baden oder eine Adresse",
+  "municipalityRequired": "Bitte Gemeinde oder Gemarkung mit mindestens zwei Zeichen ergänzen.",
+  "parcelNumberRequired": "Bitte eine Flurstücksnummer eingeben, z. B. 12105 oder 1824/2.",
+  "locationRequired": "Bitte einen Ort oder eine Adresse eingeben.",
+
   "group": "Gruppe",
   "tags": "Tags",
   "tag": "Tag",
@@ -145,6 +154,15 @@ export const DE: Record<string, string> = {
 };
 
 export const EN: Record<string, string> = {
+  "findParcel": "Find parcel",
+  "municipalityExample": "e.g. Balg or Baden-Baden",
+  "parcelExample": "e.g. 12105 or 1824/2",
+  "locationLabel": "Place or address",
+  "locationExample": "e.g. Baden-Baden or an address",
+  "municipalityRequired": "Please enter a municipality or cadastral district with at least two characters.",
+  "parcelNumberRequired": "Please enter a parcel number, e.g. 12105 or 1824/2.",
+  "locationRequired": "Please enter a place or address.",
+
   "group": "Group",
   "tags": "Tags",
   "tag": "Tag",

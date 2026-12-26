@@ -2,7 +2,7 @@
   <header class="topbar">
     <a class="brand" href="/" aria-label="FlurAtlas"><img src="/assets/logo.svg" alt="" width="34" height="34"><strong>FlurAtlas</strong></a>
     <div class="top-actions">
-      <button type="button" class="icon-button mobile-search" [attr.aria-label]="'search' | translate" (click)="searchOpen = !searchOpen">
+      <button type="button" class="icon-button mobile-search" [attr.aria-expanded]="searchOpen" aria-controls="map-search" [attr.aria-label]="'search' | translate" (click)="searchOpen = !searchOpen">
         <ion-icon name="search-outline"></ion-icon>
       </button>
       <button type="button" class="toolbar-button" [attr.aria-label]="'myLand' | translate" [attr.aria-expanded]="sidebar" (click)="toggleSidebar()">
@@ -12,24 +12,32 @@
         <ion-icon name="person-circle-outline"></ion-icon><span>{{ (user ? 'profile' : 'login') | translate }}</span>
       </button>
     </div>
-    <form class="searchbar" [class.search-open]="searchOpen" (ngSubmit)="search()">
-      <button type="button" class="icon-button search-symbol" [attr.aria-label]="'search' | translate" (click)="searchOpen = !searchOpen">
-        <ion-icon name="search-outline"></ion-icon>
+    <div class="searchbar" [class.search-open]="searchOpen">
+      <button type="button" class="search-trigger" [attr.aria-expanded]="searchOpen" aria-controls="map-search" (click)="searchOpen = !searchOpen">
+        <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
+        <span>{{ (searchMode === 'parcel' ? 'findParcel' : 'findLocation') | translate }}</span>
       </button>
-      <input name="query" [(ngModel)]="query" [placeholder]="(searchMode === 'location' ? 'findLocation' : 'parcelNumber') | translate"
-        [attr.aria-label]="(searchMode === 'location' ? 'findLocation' : 'parcelNumber') | translate" required minlength="1" maxlength="140"
-        (focus)="searchOpen = true">
-      <button type="submit" class="search-submit" [disabled]="searchBusy">{{ 'search' | translate }}</button>
-      <div *ngIf="searchOpen" class="search-results">
+      <form *ngIf="searchOpen" id="map-search" class="search-results" role="search" [attr.aria-label]="'search' | translate" (ngSubmit)="search()">
         <div class="section-head">
-          <div class="segmented">
-            <button type="button" [class.active]="searchMode === 'location'" (click)="searchMode = 'location'">{{ 'places' | translate }}</button>
-            <button type="button" [class.active]="searchMode === 'parcel'" (click)="searchMode = 'parcel'">{{ 'parcels' | translate }}</button>
+          <div class="segmented search-modes" [attr.aria-label]="'search' | translate">
+            <button type="button" [class.active]="searchMode === 'parcel'" [attr.aria-pressed]="searchMode === 'parcel'" [disabled]="searchBusy" (click)="setSearchMode('parcel')">{{ 'parcels' | translate }}</button>
+            <button type="button" [class.active]="searchMode === 'location'" [attr.aria-pressed]="searchMode === 'location'" [disabled]="searchBusy" (click)="setSearchMode('location')">{{ 'places' | translate }}</button>
           </div>
           <button type="button" class="icon-button plain" [attr.aria-label]="'close' | translate" (click)="searchOpen = false"><ion-icon name="close"></ion-icon></button>
         </div>
-        <input *ngIf="searchMode === 'parcel'" name="municipality" [(ngModel)]="municipality"
-          [placeholder]="'districtOrMunicipality' | translate" [attr.aria-label]="'districtOrMunicipality' | translate" required maxlength="100">
+        <div class="search-fields">
+          <label *ngIf="searchMode === 'parcel'" for="search-municipality">{{ 'districtOrMunicipality' | translate }}
+            <input id="search-municipality" name="municipality" [(ngModel)]="municipality" [placeholder]="'municipalityExample' | translate" required minlength="2" maxlength="100"
+              [readOnly]="searchBusy" [attr.aria-invalid]="searchAttempted && municipality.trim().length < 2" aria-describedby="municipality-error">
+          </label>
+          <p *ngIf="searchMode === 'parcel' && searchAttempted && municipality.trim().length < 2" id="municipality-error" class="error" role="alert">{{ 'municipalityRequired' | translate }}</p>
+          <label for="search-query">{{ (searchMode === 'parcel' ? 'parcelNumber' : 'locationLabel') | translate }}
+            <input id="search-query" name="query" [(ngModel)]="query" [placeholder]="(searchMode === 'parcel' ? 'parcelExample' : 'locationExample') | translate" required maxlength="140"
+              [readOnly]="searchBusy" [attr.aria-invalid]="searchAttempted && !validSearchQuery" aria-describedby="query-error">
+          </label>
+          <p *ngIf="searchAttempted && !validSearchQuery" id="query-error" class="error" role="alert">{{ (searchMode === 'parcel' ? 'parcelNumberRequired' : 'locationRequired') | translate }}</p>
+          <button type="submit" class="primary wide" [disabled]="searchBusy">{{ (searchBusy ? 'loading' : searchMode === 'parcel' ? 'findParcel' : 'search') | translate }}</button>
+        </div>
         <p *ngIf="searchBusy" role="status">{{ 'loading' | translate }}</p>
         <ng-container *ngIf="searchMode === 'location'">
           <button *ngFor="let result of locations" type="button" class="result" (click)="locationSelected(result)">{{ result.name }}</button>
@@ -41,8 +49,8 @@
           </button>
         </ng-container>
         <p *ngIf="searchDone && !feedback && (searchMode === 'location' ? !locations.length : !parcels.length)">{{ 'noResults' | translate }}</p>
-      </div>
-    </form>
+      </form>
+    </div>
   </header>
 
   <main class="workspace" [class.sidebar-open]="sidebar">

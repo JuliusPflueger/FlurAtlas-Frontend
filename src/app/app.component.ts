@@ -79,9 +79,12 @@ export class AppComponent implements OnInit, OnDestroy {
   searchOpen = false;
   searchBusy = false;
   searchDone = false;
-  searchMode: 'location' | 'parcel' = 'location';
-  query = '';
-  municipality = '';
+  searchMode: 'location' | 'parcel' = 'parcel';
+  private readonly searchQueries = { location: '', parcel: '' };
+  get query(): string { return this.searchQueries[this.searchMode]; }
+  set query(value: string) { this.searchQueries[this.searchMode] = value; }
+  municipality = this.readSearchMunicipality();
+  searchAttempted = false;
   locations: LocationResult[] = [];
   parcels: LandFeature[] = [];
   filter = '';
@@ -276,18 +279,39 @@ export class AppComponent implements OnInit, OnDestroy {
     return { ...DEFAULT_PREFERENCES };
   }
 
+  private readSearchMunicipality(): string {
+    try { return (localStorage.getItem('fluratlas.parcelMunicipality') ?? '').slice(0, 100); }
+    catch { return ''; }
+  }
+
+  get validSearchQuery(): boolean {
+    return this.searchMode === 'parcel' ? /^[0-9]{1,10}(\/[0-9]{1,10})?$/.test(this.query.trim()) : !!this.query.trim();
+  }
+
+  setSearchMode(mode: 'location' | 'parcel'): void {
+    if (this.searchBusy) return;
+    this.searchMode = mode;
+    this.searchDone = this.searchAttempted = false;
+    this.locations = [];
+    this.parcels = [];
+    this.feedback = '';
+  }
+
   async search(): Promise<void> {
-    if (this.searchBusy || !this.query.trim()) return;
-    this.searchBusy = true;
-    this.searchOpen = true;
+    if (this.searchBusy) return;
+    this.searchAttempted = true;
     this.searchDone = false;
     this.locations = [];
     this.parcels = [];
+    if (!this.validSearchQuery || (this.searchMode === 'parcel' && this.municipality.trim().length < 2)) return;
+    this.searchBusy = true;
+    this.searchOpen = true;
     this.feedback = '';
     try {
       if (this.searchMode === 'location') {
         this.locations = await this.api.get<LocationResult[]>(`search?query=${encodeURIComponent(this.query.trim())}`);
       } else {
+        try { localStorage.setItem('fluratlas.parcelMunicipality', this.municipality.trim()); } catch {}
         const path = `parcels/search?municipality=${encodeURIComponent(this.municipality.trim())}&number=${encodeURIComponent(this.query.trim())}`;
         this.parcels = (await this.api.get<LandCollection>(path)).features;
       }

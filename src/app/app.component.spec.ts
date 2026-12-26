@@ -32,6 +32,7 @@ describe('FlurAtlas map interface', () => {
 
   beforeEach(async () => {
     localStorage.removeItem('fluratlas.map');
+    localStorage.removeItem('fluratlas.parcelMunicipality');
     sessionStorage.clear();
     api = jasmine.createSpyObj<ApiService>('ApiService', ['get', 'getObservable', 'put', 'post', 'patch', 'delete']);
     api.get.and.callFake(<T>(path: string) => path === 'agricultural-fields/years'
@@ -51,6 +52,54 @@ describe('FlurAtlas map interface', () => {
   afterEach(() => {
     fixture.destroy();
     localStorage.removeItem('fluratlas.map');
+    localStorage.removeItem('fluratlas.parcelMunicipality');
+  });
+
+  it('defaults to a complete parcel search and remembers the last municipality', async () => {
+    const component = fixture.componentInstance;
+    const container = fixture.nativeElement as HTMLElement;
+    container.querySelector<HTMLButtonElement>('.search-trigger')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const modes = container.querySelectorAll<HTMLButtonElement>('.search-modes button');
+    expect(modes[0].textContent?.trim()).toBe('Flurstücke');
+    expect(modes[0].getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('.searchbar > input')).toBeNull();
+    expect(container.querySelector('.search-fields input[name=municipality]')).not.toBeNull();
+    expect(container.querySelector('.search-fields input[name=query]')).not.toBeNull();
+    api.get.calls.reset();
+    component.query = '12105';
+    container.querySelector<HTMLFormElement>('#map-search')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(api.get).not.toHaveBeenCalled();
+    expect(container.querySelector('#municipality-error')?.textContent).toContain('Gemeinde oder Gemarkung');
+    component.municipality = 'Balg';
+    api.get.and.returnValue(Promise.resolve({ type: 'FeatureCollection', features: [parcel], truncated: false }));
+    await component.search();
+    expect(api.get).toHaveBeenCalledWith('parcels/search?municipality=Balg&number=12105');
+    expect(component.parcels).toEqual([parcel]);
+    const restored = TestBed.createComponent(AppComponent);
+    expect(restored.componentInstance.municipality).toBe('Balg');
+    restored.destroy();
+  });
+
+  it('keeps location and parcel queries separate when switching search modes', async () => {
+    const component = fixture.componentInstance;
+    component.query = '1824/2';
+    component.municipality = 'Balg';
+    component.setSearchMode('location');
+    expect(component.query).toBe('');
+    component.query = 'Baden-Baden';
+    api.get.and.returnValue(Promise.resolve([]));
+    await component.search();
+    expect(api.get).toHaveBeenCalledWith('search?query=Baden-Baden');
+    component.setSearchMode('parcel');
+    expect(component.query).toBe('1824/2');
+    expect(component.municipality).toBe('Balg');
+    component.query = 'not a parcel';
+    api.get.calls.reset();
+    await component.search();
+    expect(api.get).not.toHaveBeenCalled();
   });
 
   it('starts without a group even when groups exist and saves removing a group', async () => {
