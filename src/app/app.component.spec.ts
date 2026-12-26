@@ -2,6 +2,7 @@ import { By } from '@angular/platform-browser';
 import { AtlasMapComponent } from './map/atlas-map.component';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import DragPan from 'ol/interaction/DragPan.js';
 import MapBrowserEvent from 'ol/MapBrowserEvent.js';
 import { AppModule } from './app.module';
@@ -100,6 +101,41 @@ describe('FlurAtlas map interface', () => {
     api.get.calls.reset();
     await component.search();
     expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('shows provider failures inside the search form instead of suggesting invalid input', async () => {
+    const component = fixture.componentInstance;
+    component.searchOpen = true;
+    component.municipality = 'Balg';
+    component.query = '12105';
+    for (const [status, message] of [[502, 'searchProviderError'], [504, 'searchTimeout']] as const) {
+      api.get.and.returnValue(Promise.reject(new HttpErrorResponse({ status })));
+      await component.search();
+      fixture.detectChanges();
+      expect(component.searchFeedback).toBe(message);
+      const error = (fixture.nativeElement as HTMLElement).querySelector('#map-search .error');
+      expect(error?.textContent?.trim()).toBe(component.translations.translate(message));
+      expect(component.parcels).toEqual([]);
+    }
+  });
+
+  it('accepts verified numeric cadastral district identifiers and rejects out of range values', async () => {
+    const component = fixture.componentInstance;
+    component.query = '12105';
+    api.get.and.returnValue(Promise.resolve({ type: 'FeatureCollection', features: [parcel], truncated: false }));
+    for (const id of ['3831', '03831']) {
+      component.municipality = id;
+      expect(component.validParcelSearchArea).toBeTrue();
+      await component.search();
+      expect(api.get).toHaveBeenCalledWith(`parcels/search?municipality=${id}&number=12105`);
+    }
+    for (const id of ['0', '32768', '999999']) {
+      component.municipality = id;
+      api.get.calls.reset();
+      await component.search();
+      expect(component.validParcelSearchArea).toBeFalse();
+      expect(api.get).not.toHaveBeenCalled();
+    }
   });
 
   it('starts without a group even when groups exist and saves removing a group', async () => {

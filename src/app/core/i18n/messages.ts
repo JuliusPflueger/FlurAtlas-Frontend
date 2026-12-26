@@ -1,10 +1,13 @@
 export const DE: Record<string, string> = {
+  "searchTimeout": "Der Suchdienst braucht zu lange. Bitte versuche es erneut.",
+  "searchProviderError": "Die Suchdaten konnten beim Anbieter nicht abgerufen oder verarbeitet werden. Bitte versuche es später erneut.",
   "findParcel": "Flurstück suchen",
-  "municipalityExample": "z. B. Balg oder Baden-Baden",
+  "parcelSearchArea": "Gemeinde, Gemarkung oder Gemarkungsnummer",
+  "municipalityExample": "z. B. Balg, Baden-Baden oder 3831",
   "parcelExample": "z. B. 12105 oder 1824/2",
   "locationLabel": "Ort oder Adresse",
   "locationExample": "z. B. Baden-Baden oder eine Adresse",
-  "municipalityRequired": "Bitte Gemeinde oder Gemarkung mit mindestens zwei Zeichen ergänzen.",
+  "municipalityRequired": "Bitte Gemeinde oder Gemarkung mit mindestens zwei Zeichen oder eine gültige Gemarkungsnummer eingeben, z. B. 3831.",
   "parcelNumberRequired": "Bitte eine Flurstücksnummer eingeben, z. B. 12105 oder 1824/2.",
   "locationRequired": "Bitte einen Ort oder eine Adresse eingeben.",
 
@@ -154,12 +157,15 @@ export const DE: Record<string, string> = {
 };
 
 export const EN: Record<string, string> = {
+  "searchTimeout": "The search service took too long to respond. Please try again.",
+  "searchProviderError": "Search data could not be retrieved or processed from the provider. Please try again later.",
   "findParcel": "Find parcel",
-  "municipalityExample": "e.g. Balg or Baden-Baden",
+  "parcelSearchArea": "Municipality, cadastral district or district number",
+  "municipalityExample": "e.g. Balg, Baden-Baden or 3831",
   "parcelExample": "e.g. 12105 or 1824/2",
   "locationLabel": "Place or address",
   "locationExample": "e.g. Baden-Baden or an address",
-  "municipalityRequired": "Please enter a municipality or cadastral district with at least two characters.",
+  "municipalityRequired": "Please enter a municipality or cadastral district with at least two characters, or a valid district number, e.g. 3831.",
   "parcelNumberRequired": "Please enter a parcel number, e.g. 12105 or 1824/2.",
   "locationRequired": "Please enter a place or address.",
 

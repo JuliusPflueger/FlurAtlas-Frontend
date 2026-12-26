@@ -85,6 +85,7 @@ export class AppComponent implements OnInit, OnDestroy {
   set query(value: string) { this.searchQueries[this.searchMode] = value; }
   municipality = this.readSearchMunicipality();
   searchAttempted = false;
+  searchFeedback = '';
   locations: LocationResult[] = [];
   parcels: LandFeature[] = [];
   filter = '';
@@ -284,6 +285,12 @@ export class AppComponent implements OnInit, OnDestroy {
     catch { return ''; }
   }
 
+  get validParcelSearchArea(): boolean {
+    const area = this.municipality.trim();
+    if (/^[0-9]+$/.test(area)) return /^[0-9]{1,5}$/.test(area) && Number(area) > 0 && Number(area) <= 32767;
+    return /^[\p{L}\p{M} .()'-]{2,100}$/u.test(area);
+  }
+
   get validSearchQuery(): boolean {
     return this.searchMode === 'parcel' ? /^[0-9]{1,10}(\/[0-9]{1,10})?$/.test(this.query.trim()) : !!this.query.trim();
   }
@@ -292,6 +299,7 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.searchBusy) return;
     this.searchMode = mode;
     this.searchDone = this.searchAttempted = false;
+    this.searchFeedback = '';
     this.locations = [];
     this.parcels = [];
     this.feedback = '';
@@ -300,10 +308,11 @@ export class AppComponent implements OnInit, OnDestroy {
   async search(): Promise<void> {
     if (this.searchBusy) return;
     this.searchAttempted = true;
+    this.searchFeedback = '';
     this.searchDone = false;
     this.locations = [];
     this.parcels = [];
-    if (!this.validSearchQuery || (this.searchMode === 'parcel' && this.municipality.trim().length < 2)) return;
+    if (!this.validSearchQuery || (this.searchMode === 'parcel' && !this.validParcelSearchArea)) return;
     this.searchBusy = true;
     this.searchOpen = true;
     this.feedback = '';
@@ -316,8 +325,10 @@ export class AppComponent implements OnInit, OnDestroy {
         this.parcels = (await this.api.get<LandCollection>(path)).features;
       }
     } catch (error) {
-      this.feedback = error instanceof HttpErrorResponse && error.status === 503 ? 'searchNotConfigured'
-        : error instanceof HttpErrorResponse && error.status === 429 ? 'rateError' : 'searchError';
+      this.searchFeedback = error instanceof HttpErrorResponse && error.status === 503 ? 'searchNotConfigured'
+        : error instanceof HttpErrorResponse && error.status === 429 ? 'rateError'
+        : error instanceof HttpErrorResponse && error.status === 504 ? 'searchTimeout'
+        : error instanceof HttpErrorResponse && error.status === 502 ? 'searchProviderError' : 'searchError';
     } finally {
       this.searchBusy = false;
       this.searchDone = true;

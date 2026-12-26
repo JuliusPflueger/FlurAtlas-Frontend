@@ -26,11 +26,11 @@
           <button type="button" class="icon-button plain" [attr.aria-label]="'close' | translate" (click)="searchOpen = false"><ion-icon name="close"></ion-icon></button>
         </div>
         <div class="search-fields">
-          <label *ngIf="searchMode === 'parcel'" for="search-municipality">{{ 'districtOrMunicipality' | translate }}
-            <input id="search-municipality" name="municipality" [(ngModel)]="municipality" [placeholder]="'municipalityExample' | translate" required minlength="2" maxlength="100"
-              [readOnly]="searchBusy" [attr.aria-invalid]="searchAttempted && municipality.trim().length < 2" aria-describedby="municipality-error">
+          <label *ngIf="searchMode === 'parcel'" for="search-municipality">{{ 'parcelSearchArea' | translate }}
+            <input id="search-municipality" name="municipality" [(ngModel)]="municipality" [placeholder]="'municipalityExample' | translate" required maxlength="100"
+              [readOnly]="searchBusy" [attr.aria-invalid]="searchAttempted && !validParcelSearchArea" aria-describedby="municipality-error">
           </label>
-          <p *ngIf="searchMode === 'parcel' && searchAttempted && municipality.trim().length < 2" id="municipality-error" class="error" role="alert">{{ 'municipalityRequired' | translate }}</p>
+          <p *ngIf="searchMode === 'parcel' && searchAttempted && !validParcelSearchArea" id="municipality-error" class="error" role="alert">{{ 'municipalityRequired' | translate }}</p>
           <label for="search-query">{{ (searchMode === 'parcel' ? 'parcelNumber' : 'locationLabel') | translate }}
             <input id="search-query" name="query" [(ngModel)]="query" [placeholder]="(searchMode === 'parcel' ? 'parcelExample' : 'locationExample') | translate" required maxlength="140"
               [readOnly]="searchBusy" [attr.aria-invalid]="searchAttempted && !validSearchQuery" aria-describedby="query-error">
@@ -48,7 +48,8 @@
             <strong>{{ title(result) }}</strong><small>{{ result.properties.cadastralDistrict }}</small>
           </button>
         </ng-container>
-        <p *ngIf="searchDone && !feedback && (searchMode === 'location' ? !locations.length : !parcels.length)">{{ 'noResults' | translate }}</p>
+        <p *ngIf="searchFeedback" class="error" role="alert">{{ searchFeedback | translate }}</p>
+        <p *ngIf="searchDone && !searchFeedback && (searchMode === 'location' ? !locations.length : !parcels.length)">{{ 'noResults' | translate }}</p>
       </form>
     </div>
   </header>
