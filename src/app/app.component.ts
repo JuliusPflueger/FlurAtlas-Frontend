@@ -9,7 +9,7 @@ import { TranslationService } from './core/i18n/translation.service';
 import { AtlasMapComponent } from './map/atlas-map.component';
 import {
   DEFAULT_MAP_CONFIG, DEFAULT_PREFERENCES, LandCollection, LandFeature, LocationResult, MapConfig, Marking,
-  LandLabel, ParcelReview, MarkingStatus, Preferences, STATUSES, summarize
+  LandLabel, ParcelReview, ParcelFieldMatches, MarkingStatus, Preferences, STATUSES, summarize
 } from './map/map.models';
 
 type AccountMode = 'login' | 'setup' | 'register' | 'forgot' | 'reset' | 'verify' | 'resend' | 'profile' | 'password' | 'deleteAccount';
@@ -22,6 +22,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private readonly updates = inject(SwUpdate);
   readonly translations = inject(TranslationService);
   private readonly subscriptions = new Subscription();
+  private parcelFieldsRequest?: Subscription;
   private preferenceTimer?: ReturnType<typeof setTimeout>;
   private session = 0;
   private sessionReady = Promise.resolve();
@@ -58,6 +59,9 @@ export class AppComponent implements OnInit, OnDestroy {
   labelError = '';
   review?: ParcelReview;
   reviewBusy = false;
+  parcelFields?: ParcelFieldMatches;
+  parcelFieldsLoading = false;
+  parcelFieldsError = '';
   @ViewChild('labelsDialog') labelsDialog?: { nativeElement: HTMLDialogElement };
   note = '';
   busy = false;
@@ -117,6 +121,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.years = years;
       this.preferences = { ...this.preferences,
         year: this.preferences.year !== null && years.includes(this.preferences.year) ? this.preferences.year : years[0] ?? null };
+      this.loadParcelFields();
     }).catch(() => this.feedback = 'geoError');
   }
 
@@ -136,6 +141,7 @@ export class AppComponent implements OnInit, OnDestroy {
       if (previous) {
         this.preferences = this.readPreferences();
         this.selected = undefined;
+        this.loadParcelFields();
         this.choices = [];
         this.localMapChanges = false;
         this.map?.locate(this.preferences.longitude, this.preferences.latitude, this.preferences.zoom);
@@ -155,6 +161,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.note = this.currentMarking?.note ?? '';
       if (remote && !this.localMapChanges && !this.selected && movement === this.movement) {
         this.preferences = remote;
+        this.loadParcelFields();
         const start = this.savedStart(remote);
         this.map?.locate(start.longitude, start.latitude, start.zoom);
       }
@@ -217,6 +224,7 @@ export class AppComponent implements OnInit, OnDestroy {
   select(feature?: LandFeature, zoom = false): void {
     if (this.busy) return;
     this.selected = feature;
+    this.loadParcelFields();
     this.review = undefined;
     this.editOrganization();
     this.note = this.currentMarking?.note ?? '';
@@ -239,6 +247,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   updatePreferences(patch: Partial<Preferences>): void {
     this.preferences = { ...this.preferences, ...patch };
+    if (patch.year !== undefined) this.loadParcelFields();
     this.localMapChanges = true;
     if (!this.user) {
       try { localStorage.setItem('fluratlas.map', JSON.stringify(this.preferences)); } catch {}
@@ -459,6 +468,44 @@ export class AppComponent implements OnInit, OnDestroy {
     } catch { if (session === this.session) this.labelError = 'labelError'; }
     finally { this.labelBusy = false; }
   }
+  get selectedDistrictNumber(): string | null {
+    return this.selected?.properties.cadastralDistrictNumber ?? this.parcelFields?.cadastralDistrictNumber ?? null;
+  }
+
+  get parcelFieldsYear(): number | null {
+    return this.preferences.year !== null && this.years.includes(this.preferences.year)
+      ? this.preferences.year : this.years[0] ?? null;
+  }
+
+  loadParcelFields(): void {
+    this.parcelFieldsRequest?.unsubscribe();
+    this.parcelFields = undefined;
+    this.parcelFieldsError = '';
+    this.parcelFieldsLoading = false;
+    const feature = this.selected;
+    const year = this.parcelFieldsYear;
+    if (feature?.properties.featureType !== 'CADASTRAL_PARCEL' || year === null) return;
+    this.parcelFieldsLoading = true;
+    const path = `parcels/${encodeURIComponent(feature.properties.sourceFeatureId)}/agricultural-fields?year=${year}`;
+    this.parcelFieldsRequest = this.api.getObservable<ParcelFieldMatches>(path).subscribe({
+      next: result => {
+        if (this.selected?.id !== feature.id || this.parcelFieldsYear !== year) return;
+        this.parcelFields = result;
+        this.parcelFieldsLoading = false;
+      },
+      error: (error: unknown) => {
+        if (this.selected?.id !== feature.id || this.parcelFieldsYear !== year) return;
+        this.parcelFieldsError = error instanceof HttpErrorResponse && error.status === 422 ? 'parcelFieldsTooLarge'
+          : error instanceof HttpErrorResponse && error.status === 404 ? 'parcelFieldsMissingParcel' : 'parcelFieldsError';
+        this.parcelFieldsLoading = false;
+      }
+    });
+  }
+
+  coveragePercent(value: number): string {
+    return new Intl.NumberFormat(this.translations.language, { maximumFractionDigits: 2 }).format(value) + ' %';
+  }
+
   async reviewParcel(): Promise<void> {
     const marking = this.currentMarking;
     if (!marking || this.reviewBusy) return;
@@ -610,6 +657,7 @@ export class AppComponent implements OnInit, OnDestroy {
   reload(): void { location.reload(); }
 
   ngOnDestroy(): void {
+    this.parcelFieldsRequest?.unsubscribe();
     this.subscriptions.unsubscribe();
     clearTimeout(this.preferenceTimer);
   }

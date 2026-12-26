@@ -45,7 +45,7 @@
         </ng-container>
         <ng-container *ngIf="searchMode === 'parcel'">
           <button *ngFor="let result of parcels" type="button" class="result" (click)="select(result, true)">
-            <strong>{{ title(result) }}</strong><small>{{ result.properties.cadastralDistrict }}</small>
+            <strong>{{ title(result) }}</strong><small>{{ result.properties.cadastralDistrict }}<ng-container *ngIf="result.properties.cadastralDistrictNumber"> ({{ result.properties.cadastralDistrictNumber }})</ng-container></small>
           </button>
         </ng-container>
         <p *ngIf="searchFeedback" class="error" role="alert">{{ searchFeedback | translate }}</p>
@@ -153,12 +153,15 @@
           <button type="button" class="icon-button plain" [disabled]="busy" [attr.aria-label]="'close' | translate" (click)="select()"><ion-icon name="close"></ion-icon></button>
         </div>
         <dl class="details-grid">
-          <div *ngIf="feature.properties.cadastralDistrict"><dt>{{ 'district' | translate }}</dt><dd>{{ feature.properties.cadastralDistrict }}</dd></div>
+          <div *ngIf="feature.properties.cadastralDistrict || selectedDistrictNumber"><dt>{{ 'district' | translate }}</dt><dd>{{ feature.properties.cadastralDistrict || selectedDistrictNumber }}<ng-container *ngIf="feature.properties.cadastralDistrict && selectedDistrictNumber"> ({{ selectedDistrictNumber }})</ng-container></dd></div>
           <div *ngIf="feature.properties.municipality"><dt>{{ 'municipality' | translate }}</dt><dd>{{ feature.properties.municipality }}</dd></div>
           <div *ngIf="feature.properties.areaSquareMeters !== null"><dt>{{ (feature.properties.areaEstimated ? 'estimatedArea' : 'area') | translate }}</dt>
             <dd>{{ squareMeters(feature.properties.areaSquareMeters) }} <small> · {{ hectares(feature.properties.areaSquareMeters) }}</small></dd></div>
           <div *ngIf="feature.properties.referenceYear"><dt>{{ 'year' | translate }}</dt><dd>{{ feature.properties.referenceYear }}</dd></div>
-          <div *ngIf="feature.properties.landUse"><dt>{{ 'landUse' | translate }}</dt><dd>{{ feature.properties.landUse }} <small *ngIf="feature.properties.cropCode"> · NC {{ feature.properties.cropCode }}</small></dd></div>
+          <div *ngIf="feature.properties.landUse"><dt>{{ 'landUse' | translate }}</dt><dd>{{ feature.properties.landUse }}</dd></div>
+          <div *ngIf="feature.properties.cropCode"><dt>{{ 'cropCodeLabel' | translate }}</dt><dd>{{ feature.properties.cropCode }}</dd></div>
+          <div *ngIf="feature.properties.faktCode"><dt>{{ 'faktCodeLabel' | translate }}</dt><dd>{{ feature.properties.faktCode }}</dd></div>
+          <div *ngIf="feature.properties.faktMeasure"><dt>{{ 'faktMeasureLabel' | translate }}</dt><dd>{{ feature.properties.faktMeasure }}</dd></div>
           <div><dt>{{ 'status' | translate }}</dt><dd>{{ (currentMarking?.status || 'unassigned') | translate }}</dd></div>
         </dl>
         <div class="mark-actions">
@@ -195,6 +198,33 @@
             <p *ngIf="result.current && result.differences.includes('area')">{{ 'officialAreaNow' | translate }}: {{ result.current.properties.areaSquareMeters === null ? ('notAvailable' | translate) : squareMeters(result.current.properties.areaSquareMeters!) }}</p>
             <p *ngIf="result.status !== 'UNCHANGED'" class="muted">{{ 'reviewPreserved' | translate }}</p>
           </div>
+        </section>
+        <section *ngIf="feature.properties.featureType === 'CADASTRAL_PARCEL'" class="parcel-fields" [attr.aria-label]="'parcelFieldsTitle' | translate">
+          <h2>{{ 'parcelFieldsTitle' | translate }}</h2>
+          <p class="muted">{{ 'parcelFieldsHint' | translate }}</p>
+          <label *ngIf="years.length" class="note-label">{{ 'year' | translate }}
+            <select [ngModel]="parcelFieldsYear" (ngModelChange)="updatePreferences({ year: $event })"><option *ngFor="let year of years" [ngValue]="year">{{ year }}</option></select>
+          </label>
+          <p *ngIf="!years.length" class="muted">{{ 'noFieldYears' | translate }}</p>
+          <p *ngIf="parcelFieldsLoading" role="status">{{ 'parcelFieldsLoading' | translate }}</p>
+          <div *ngIf="parcelFieldsError" role="alert"><p class="error">{{ parcelFieldsError | translate }}</p><button type="button" class="secondary" (click)="loadParcelFields()">{{ 'retry' | translate }}</button></div>
+          <ng-container *ngIf="parcelFields as result">
+            <p *ngIf="result.truncated" class="muted" role="status">{{ 'parcelFieldsTruncated' | translate }}</p>
+            <p *ngIf="!result.matches.length" class="muted">{{ (result.truncated ? 'parcelFieldsNoCheckedMatches' : 'parcelFieldsEmpty') | translate }}</p>
+            <article *ngFor="let match of result.matches" class="parcel-field-item">
+              <strong>{{ match.feature.properties.landUse || ('AGRICULTURAL_FIELD' | translate) }}</strong>
+              <dl class="details-grid">
+                <div *ngIf="match.feature.properties.cropCode"><dt>{{ 'cropCodeLabel' | translate }}</dt><dd>{{ match.feature.properties.cropCode }}</dd></div>
+                <div *ngIf="match.feature.properties.cropGroup"><dt>{{ 'cropGroupLabel' | translate }}</dt><dd>{{ match.feature.properties.cropGroup }}</dd></div>
+                <div *ngIf="match.feature.properties.faktCode"><dt>{{ 'faktCodeLabel' | translate }}</dt><dd>{{ match.feature.properties.faktCode }}</dd></div>
+                <div *ngIf="match.feature.properties.faktMeasure"><dt>{{ 'faktMeasureLabel' | translate }}</dt><dd>{{ match.feature.properties.faktMeasure }}</dd></div>
+                <div><dt>{{ 'parcelFieldOverlap' | translate }}</dt><dd>{{ squareMeters(match.overlapSquareMeters) }} · {{ coveragePercent(match.parcelCoveragePercent) }}</dd></div>
+                <div class="field-identifier"><dt>{{ 'fieldIdentifier' | translate }}</dt><dd>{{ match.feature.properties.sourceFeatureId }}</dd></div>
+              </dl>
+              <button type="button" class="secondary" [disabled]="busy" (click)="select(match.feature, true)">{{ 'showField' | translate }}</button>
+              <small class="source">{{ 'sourceFiona' | translate }} · {{ result.referenceYear }} · {{ match.feature.properties.sourceRetrievedAt | date:'dd.MM.yyyy' }}</small>
+            </article>
+          </ng-container>
         </section>
         <small class="source">{{ (feature.properties.featureType === 'CADASTRAL_PARCEL' ? 'sourceAlkis' : 'sourceFiona') | translate }}
           · {{ feature.properties.sourceRetrievedAt | date:'dd.MM.yyyy' }}</small>

@@ -186,3 +186,11 @@ dialog .section-head > div { display: flex; gap: 10px; align-items: center; }
   .label-row input { grid-column: 1 / -1; }
   .label-row button { min-width: 0; padding-inline: 5px; }
 }
+
+.parcel-fields { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.parcel-fields h2 { font-size: 17px; }
+.parcel-fields > p { font-size: 13px; }
+.parcel-fields select { width: 100%; min-width: 0; }
+.parcel-field-item { padding-block: 12px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.parcel-field-item > strong { display: block; }
+.parcel-field-item .field-identifier { grid-column: 1 / -1; }

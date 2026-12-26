@@ -14,12 +14,15 @@ export interface LandProperties {
   numerator: string | null;
   denominator: string | null;
   cadastralDistrict: string | null;
+  cadastralDistrictNumber?: string | null;
   municipality: string | null;
   areaSquareMeters: number | null;
   areaEstimated: boolean;
   landUse: string | null;
   cropCode: string | null;
   cropGroup: string | null;
+  faktCode?: string | null;
+  faktMeasure?: string | null;
   sourceRetrievedAt: string;
 }
 
@@ -28,6 +31,14 @@ export interface LandFeature {
   id: string;
   geometry: LandGeometry;
   properties: LandProperties;
+}
+
+export interface ParcelFieldMatches {
+  cadastralDistrictNumber?: string | null;
+  referenceYear: number;
+  parcelRetrievedAt: string;
+  truncated: boolean;
+  matches: { feature: LandFeature; overlapSquareMeters: number; parcelCoveragePercent: number }[];
 }
 
 export interface LandCollection {

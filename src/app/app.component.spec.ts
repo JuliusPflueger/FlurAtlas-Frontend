@@ -1,14 +1,14 @@
 import { By } from '@angular/platform-browser';
 import { AtlasMapComponent } from './map/atlas-map.component';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import DragPan from 'ol/interaction/DragPan.js';
 import MapBrowserEvent from 'ol/MapBrowserEvent.js';
 import { AppModule } from './app.module';
 import { AppComponent } from './app.component';
 import { ApiService } from './core/http/api.service';
-import { DEFAULT_PREFERENCES, LandFeature } from './map/map.models';
+import { DEFAULT_PREFERENCES, LandFeature, ParcelFieldMatches } from './map/map.models';
 
 const parcel: LandFeature = {
   type: 'Feature', id: 'lgl-bw-alkis:08113000006967000000:null',
@@ -38,7 +38,9 @@ describe('FlurAtlas map interface', () => {
     api = jasmine.createSpyObj<ApiService>('ApiService', ['get', 'getObservable', 'put', 'post', 'patch', 'delete']);
     api.get.and.callFake(<T>(path: string) => path === 'agricultural-fields/years'
       ? Promise.resolve([2025, 2024] as T) : Promise.reject());
-    api.getObservable.and.returnValue(of({ type: 'FeatureCollection', features: [parcel], truncated: false }));
+    api.getObservable.and.callFake(<T>(path: string) => of((path.startsWith('parcels/') && path.includes('/agricultural-fields?')
+      ? { referenceYear: 2025, parcelRetrievedAt: '', matches: [], truncated: false }
+      : { type: 'FeatureCollection', features: [parcel], truncated: false }) as T));
     await TestBed.configureTestingModule({
       imports: [AppModule],
       providers: [{ provide: ApiService, useValue: api }]
@@ -136,6 +138,71 @@ describe('FlurAtlas map interface', () => {
       expect(component.validParcelSearchArea).toBeFalse();
       expect(api.get).not.toHaveBeenCalled();
     }
+  });
+
+  it('shows agricultural usage, NC and FAKT independently and hides missing fields', () => {
+    const component = fixture.componentInstance;
+    const field: LandFeature = { ...parcel, id: 'test-field:2025', properties: { ...parcel.properties,
+      featureType: 'AGRICULTURAL_FIELD', parcelNumber: null, referenceYear: 2025,
+      landUse: 'Wiesen (einschl. Streuobstwiesen)', cropCode: '451', faktCode: 'TEST-FAKT', faktMeasure: 'Testmaßnahme (Testdaten)' } };
+    component.select(field);
+    fixture.detectChanges();
+    const rows = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.detail .details-grid > div'))
+      .map(row => [row.querySelector('dt')?.textContent?.trim(), row.querySelector('dd')?.textContent?.trim()]);
+    expect(rows()).toContain(['Gemeldete Nutzung', 'Wiesen (einschl. Streuobstwiesen)']);
+    expect(rows()).toContain(['Nutzungscode (NC)', '451']);
+    expect(rows()).toContain(['FAKT-Code', 'TEST-FAKT']);
+    expect(rows()).toContain(['FAKT-Maßnahme', 'Testmaßnahme (Testdaten)']);
+    component.select({ ...field, properties: { ...field.properties, landUse: null, faktCode: null, faktMeasure: undefined } });
+    fixture.detectChanges();
+    expect(rows()).toContain(['Nutzungscode (NC)', '451']);
+    expect(rows().some(([label]) => label === 'FAKT-Code' || label === 'FAKT-Maßnahme' || label === 'Gemeldete Nutzung')).toBeFalse();
+  });
+
+  it('shows the cadastral district number next to the name', () => {
+    const component = fixture.componentInstance;
+    component.select({ ...parcel, properties: { ...parcel.properties, cadastralDistrict: 'Balg', cadastralDistrictNumber: '3831' } });
+    fixture.detectChanges();
+    const row = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.detail .details-grid > div'))
+      .find(element => element.querySelector('dt')?.textContent?.trim() === 'Gemarkung');
+    expect(row?.querySelector('dd')?.textContent).toContain('Balg (3831)');
+  });
+
+  it('loads parcel field details by year and cancels obsolete selection requests', () => {
+    const component = fixture.componentInstance;
+    component.years = [2025, 2024];
+    component.preferences = { ...component.preferences, year: 2025 };
+    const first = new Subject<ParcelFieldMatches>();
+    const second = new Subject<ParcelFieldMatches>();
+    api.getObservable.and.returnValues(first, second);
+    component.select(parcel);
+    expect(component.parcelFieldsLoading).toBeTrue();
+    component.updatePreferences({ year: 2024 });
+    expect(first.observed).toBeFalse();
+    const field: LandFeature = { ...parcel, id: 'test-field', properties: { ...parcel.properties,
+      featureType: 'AGRICULTURAL_FIELD', referenceYear: 2024, landUse: 'Test meadow', cropCode: '451', faktCode: 'TEST', faktMeasure: 'Test measure' } };
+    second.next({ referenceYear: 2024, parcelRetrievedAt: '', truncated: false,
+      matches: [{ feature: field, overlapSquareMeters: 68.5, parcelCoveragePercent: 50 }] });
+    fixture.detectChanges();
+    const section = (fixture.nativeElement as HTMLElement).querySelector('.parcel-fields');
+    expect(section?.textContent).toContain('Test meadow');
+    expect(section?.textContent).toContain('Test measure');
+    expect(section?.textContent).toContain('451');
+    expect(component.parcelFields?.referenceYear).toBe(2024);
+    component.select(field);
+    expect(second.observed).toBeFalse();
+    expect(component.parcelFields).toBeUndefined();
+  });
+
+  it('shows a lookup failure instead of claiming no agricultural use', () => {
+    const component = fixture.componentInstance;
+    component.years = [2025];
+    api.getObservable.and.returnValue(throwError(() => new HttpErrorResponse({ status: 502 })));
+    component.select(parcel);
+    fixture.detectChanges();
+    expect(component.parcelFields).toBeUndefined();
+    expect(component.parcelFieldsError).toBe('parcelFieldsError');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.parcel-fields [role=alert]')).not.toBeNull();
   });
 
   it('starts without a group even when groups exist and saves removing a group', async () => {
